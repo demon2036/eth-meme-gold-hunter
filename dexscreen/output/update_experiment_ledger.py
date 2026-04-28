@@ -59,6 +59,9 @@ def build_experiment_ledger(*, api_payload: dict[str, Any] | None = None, db_pat
         "live_state_path": str(LIVE_STATE_PATH),
         "db_path": str(db_path),
         "strict_outcomes": dict(api.get("strict_outcomes") or {}),
+        "report_queue": dict(api.get("report_queue") or api.get("queue") or {}),
+        "adjudication_queue": dict(api.get("adjudication_queue") or {}),
+        "adjudication_summary": dict(api.get("adjudication_summary") or {}),
         "live_gainer_recall_since_observer_start": dict(api.get("live_gainer_recall_since_observer_start") or {}),
         "live_gainer_recall_counterfactual_since_observer_start": dict(
             api.get("live_gainer_recall_counterfactual_since_observer_start") or {}

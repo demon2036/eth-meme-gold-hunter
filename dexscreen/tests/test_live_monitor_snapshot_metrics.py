@@ -244,6 +244,61 @@ def test_live_monitor_snapshot_includes_outcome_summary(monkeypatch, tmp_path) -
     assert payload["forward_audits"]["by_action"]["SHADOW_M5_120"]["gold_dog_hit_alerts"] == 1
 
 
+def test_live_monitor_snapshot_includes_adjudication_queue_and_summary(monkeypatch, tmp_path) -> None:
+    import dexscreen.live_monitor as lm
+
+    output_root = tmp_path / "output"
+    monkeypatch.setattr(lm, "OUTPUT_ROOT", output_root)
+    monkeypatch.setattr(lm, "LIVE_STATE_PATH", output_root / "live_state.json")
+    monkeypatch.setattr(lm, "REPORT_ROOT", tmp_path / "runs")
+    monkeypatch.setattr(lm, "REPORT_MIRROR_ROOT", output_root / "reports")
+
+    config_path = tmp_path / "config.json"
+    db_path = tmp_path / "dexscreen.db"
+    config_path.write_text(
+        json.dumps(
+            {
+                "rpc_url": "https://eth.drpc.org",
+                "db_path": str(db_path),
+                "jsonl_path": str(tmp_path / "alerts.jsonl"),
+                "movers_output_path": str(tmp_path / "movers.json"),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    monitor = lm.LiveMonitor(
+        config_path=config_path,
+        host="127.0.0.1",
+        port=18081,
+        scan_interval_sec=60,
+        report_concurrency=1,
+        auto_enqueue_limit=10,
+    )
+    monitor.adjudication_states = {
+        "0xqueued": lm.AdjudicationState(token_address="0xqueued", candidate_class="promotable_near_miss", status="queued"),
+        "0xrunning": lm.AdjudicationState(token_address="0xrunning", candidate_class="boundary_formal", status="running"),
+        "0xdone": lm.AdjudicationState(
+            token_address="0xdone",
+            candidate_class="promotable_near_miss",
+            status="done",
+            decision="PROMOTE_TO_FORMAL",
+            adjudicator_result="fast_prefetch_promote",
+        ),
+    }
+
+    payload = monitor.snapshot()
+
+    assert payload["report_queue"]["known"] == payload["queue"]["known"]
+    assert payload["adjudication_queue"]["queued"] == 1
+    assert payload["adjudication_queue"]["running"] == 1
+    assert payload["adjudication_queue"]["done"] == 1
+    assert payload["adjudication_summary"]["by_candidate_class"]["promotable_near_miss"] == 2
+    assert payload["adjudication_summary"]["by_status"]["done"] == 1
+    assert payload["adjudication_summary"]["by_decision"]["PROMOTE_TO_FORMAL"] == 1
+    assert payload["adjudication_summary"]["by_adjudicator_result"]["fast_prefetch_promote"] == 1
+
+
 def test_live_monitor_snapshot_splits_raw_recall_misses_by_current_strategy_counterfactual(monkeypatch, tmp_path) -> None:
     import dexscreen.live_monitor as lm
 

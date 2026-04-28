@@ -538,6 +538,8 @@ class LiveMonitor:
         step_started = time.perf_counter()
         with self.lock:
             queue_counts = self._queue_counts_locked()
+            adjudication_queue_counts = self._adjudication_queue_counts_locked()
+            adjudication_summary = self._adjudication_summary_locked()
             board = [self._candidate_with_report_locked(row) for row in self.board]
             runtime_status = self.runtime_status
             last_error = self.last_error
@@ -576,6 +578,9 @@ class LiveMonitor:
             "last_source_timings_sec": last_source_timings_sec,
             "last_snapshot_duration_sec": self.last_snapshot_duration_sec,
             "queue": queue_counts,
+            "report_queue": queue_counts,
+            "adjudication_queue": adjudication_queue_counts,
+            "adjudication_summary": adjudication_summary,
             "sources": sources,
             "outcomes": outcome_summary,
             "strict_outcomes": strict_outcome_summary,
@@ -1134,6 +1139,49 @@ class LiveMonitor:
             "done": done,
             "failed": failed,
             "known": len(self.report_states),
+        }
+
+    def _adjudication_queue_counts_locked(self) -> dict[str, int]:
+        queued = running = done = failed = 0
+        for state in self.adjudication_states.values():
+            if state.status == "queued":
+                queued += 1
+            elif state.status == "running":
+                running += 1
+            elif state.status == "done":
+                done += 1
+            elif state.status == "failed":
+                failed += 1
+        return {
+            "depth": queued + running,
+            "queued": queued,
+            "running": running,
+            "done": done,
+            "failed": failed,
+            "known": len(self.adjudication_states),
+        }
+
+    def _adjudication_summary_locked(self) -> dict[str, Any]:
+        by_candidate_class: dict[str, int] = {}
+        by_status: dict[str, int] = {}
+        by_decision: dict[str, int] = {}
+        by_adjudicator_result: dict[str, int] = {}
+        for state in self.adjudication_states.values():
+            candidate_class = str(state.candidate_class or "").strip() or "unknown"
+            by_candidate_class[candidate_class] = by_candidate_class.get(candidate_class, 0) + 1
+            status = str(state.status or "").strip() or "unknown"
+            by_status[status] = by_status.get(status, 0) + 1
+            decision = str(state.decision or "").strip()
+            if decision:
+                by_decision[decision] = by_decision.get(decision, 0) + 1
+            result = str(state.adjudicator_result or "").strip()
+            if result:
+                by_adjudicator_result[result] = by_adjudicator_result.get(result, 0) + 1
+        return {
+            "by_candidate_class": by_candidate_class,
+            "by_status": by_status,
+            "by_decision": by_decision,
+            "by_adjudicator_result": by_adjudicator_result,
         }
 
     def _candidate_with_report_locked(self, row: dict[str, Any]) -> dict[str, Any]:

@@ -48,6 +48,9 @@ def test_build_experiment_ledger_groups_formal_results_by_experiment(tmp_path) -
 
     payload = {
         "strict_outcomes": {"gold_dog_hit_rate_pct": 50.0, "completed_alerts": 2},
+        "report_queue": {"known": 4, "queued": 1},
+        "adjudication_queue": {"known": 7, "queued": 2, "done": 3},
+        "adjudication_summary": {"by_adjudicator_result": {"fast_prefetch_promote": 1}},
         "live_gainer_recall_since_observer_start": {"hit_rate_pct": 33.33, "hit_count": 1, "miss_count": 2},
         "live_gainer_recall_counterfactual_since_observer_start": {"counterfactual_fixed_count": 1, "still_open_actionable_count": 1},
     }
@@ -55,6 +58,9 @@ def test_build_experiment_ledger_groups_formal_results_by_experiment(tmp_path) -
     ledger = module.build_experiment_ledger(api_payload=payload, db_path=db_path)
 
     assert ledger["strict_outcomes"]["completed_alerts"] == 2
+    assert ledger["report_queue"]["known"] == 4
+    assert ledger["adjudication_queue"]["done"] == 3
+    assert ledger["adjudication_summary"]["by_adjudicator_result"]["fast_prefetch_promote"] == 1
     assert ledger["experiments"]["exp/a"]["gold_dog_hit_alerts"] == 1
     assert ledger["experiments"]["exp/b"]["hit_alerts"] == 0
     assert ledger["recommended_current_best_experiment"]["experiment_id"] == "exp/a"

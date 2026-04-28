@@ -722,6 +722,9 @@ def test_main_writes_snapshot_replay_annotation_summary_into_audit_json(tmp_path
             "runtime_status": "ok",
             "last_error": "",
             "scan_interval_sec": 60,
+            "report_queue": {"known": 4, "queued": 1},
+            "adjudication_queue": {"known": 7, "queued": 2, "done": 3},
+            "adjudication_summary": {"by_adjudicator_result": {"fast_prefetch_promote": 1}},
             "strict_outcomes": {"accuracy_status": "measured"},
             "gold_like_unalerted": [],
             "late_gold_watch": [],
@@ -768,6 +771,9 @@ def test_main_writes_snapshot_replay_annotation_summary_into_audit_json(tmp_path
     assert payload["snapshot_replay_annotation"]["ok"] is True
     assert payload["snapshot_replay_annotation"]["updated_rows"] == 9
     assert payload["snapshot_replay_annotation"]["strict_snapshot_gold_tokens"] == 29
+    assert payload["report_queue"]["known"] == 4
+    assert payload["adjudication"]["queue"]["done"] == 3
+    assert payload["adjudication"]["summary"]["by_adjudicator_result"]["fast_prefetch_promote"] == 1
 
 
 

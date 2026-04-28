@@ -1127,6 +1127,11 @@ def main():
             'interval_sec': 300,
             'log_path': str(ROOT / 'live_goal_audit_refresher_12h.log'),
         },
+        'report_queue': dict(api.get('report_queue') or api.get('queue') or {}),
+        'adjudication': {
+            'queue': dict(api.get('adjudication_queue') or {}),
+            'summary': dict(api.get('adjudication_summary') or {}),
+        },
         'live_tripwires': {
             'enter100_count': sum(1 for row in board if row.get('alert_action') == 'ENTER_100'),
             'gold_like_unalerted': tripwire,

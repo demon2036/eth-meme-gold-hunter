@@ -258,6 +258,14 @@ def test_observer_records_fast_lane_health_fields(monkeypatch) -> None:
         "board": [],
         "late_gold_watch": [],
         "gold_like_unalerted": [],
+        "report_queue": {"known": 2, "queued": 1, "running": 1, "done": 0, "failed": 0, "depth": 2},
+        "adjudication_queue": {"known": 5, "queued": 2, "running": 1, "done": 2, "failed": 0, "depth": 3},
+        "adjudication_summary": {
+            "by_candidate_class": {"promotable_near_miss": 4, "boundary_formal": 1},
+            "by_status": {"queued": 2, "running": 1, "done": 2},
+            "by_decision": {"PROMOTE_TO_FORMAL": 1, "REJECT": 1},
+            "by_adjudicator_result": {"fast_prefetch_promote": 1, "fast_prefetch_no_promote": 1},
+        },
         "live_gainer_recall": {"hits": [], "misses": []},
         "live_gainer_recall_counterfactual": {"counterfactual_fixed": [], "still_open": []},
         "strict_outcomes": {},
@@ -283,6 +291,9 @@ def test_observer_records_fast_lane_health_fields(monkeypatch) -> None:
     assert event["runtime_status"] == "ok"
     assert event["next_refresh_delta_sec"] == 10
     assert event["last_source_timings_sec"] == payload["last_source_timings_sec"]
+    assert event["report_queue"]["known"] == 2
+    assert event["adjudication_queue"]["done"] == 2
+    assert event["adjudication_summary"]["by_adjudicator_result"]["fast_prefetch_promote"] == 1
     assert event["board_count"] == 0
 
 
