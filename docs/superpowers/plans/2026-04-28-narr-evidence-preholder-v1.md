@@ -95,6 +95,32 @@ Current branch-local strict outcomes right after launch:
 - `pending_alerts = 2`
 - `gold_dog_hit_alerts = 0`
 
+## Context Bootstrap Follow-up
+Cold-start comparison against `38083` showed this branch had far fewer local `snapshots` / `forward_audits`, which suppressed expected `snapshot_follow_up` and pre-holder follow-up rows.
+
+To repair experiment comparability without polluting formal alert history:
+- added tool: `dexscreen/output/bootstrap_preholder_context.py`
+- verified by test: `dexscreen/tests/test_bootstrap_preholder_context.py`
+- source used: `/home/john/eth/.worktrees/exp-narr-evidence-v1/dexscreen/output/dexscreen.db`
+- target used: this branch-local db
+- lookback used: `21600` seconds
+
+Bootstrap result on this branch:
+- `copied_forward_audits = 813`
+- `copied_snapshots = 1100`
+- `copied_alerts = 0`
+- `seed_row_count = 817`
+- `pair_count = 28`
+
+Observed effect after the next live cycle:
+- previously-missing `Closed4MaxProfitAI` reappeared as a `snapshot_follow_up` / pre-holder boundary row
+- current live board now includes `preholder_row_count = 1`
+- sample row:
+  - `symbol = Closed4MaxProfitAI`
+  - `pre_holder_follow_up_reason = pre_holder_follow_up_holder_confirmed_still_tradeable`
+  - `m5_buys = 8`
+  - `decision_path = quant_formal->pending_narrative`
+
 ## Known Observation Gap
 - one-shot `update_live_goal_completion_audit.py` currently reported `audit_refresher_alive=false`
 - detached refresher process was separately confirmed alive via `ps`
