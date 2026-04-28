@@ -111,6 +111,20 @@ DEFAULT_STRATEGY_SPECS: tuple[StrategySpec, ...] = (
         adjudicator_mode="fast_prefetch_pt_06_11_kols_veto",
         accent="#c792ff",
     ),
+    StrategySpec(
+        id="fast_evidence",
+        label="Fast Evidence",
+        description="更严格地区分真实叙事、trusted CA 传播与 launch-plumbing 假信号，压缩 boundary 误放行。",
+        port=61883,
+        api_live_url="http://127.0.0.1:61883/api/live",
+        db_path=REPO_ROOT / ".worktrees/exp-narr-evidence-fast-evidence-v1/dexscreen/output/dexscreen.db",
+        audit_path=REPO_ROOT / ".worktrees/exp-narr-evidence-fast-evidence-v1/dexscreen/output/live_goal_completion_audit.json",
+        output_root=REPO_ROOT / ".worktrees/exp-narr-evidence-fast-evidence-v1/dexscreen/output",
+        strategy_branch="exp/narr-evidence-fast-evidence-v1",
+        strategy_experiment_id="exp.narr_evidence_fast_evidence_v1",
+        adjudicator_mode="fast_evidence_v1",
+        accent="#6fd0f5",
+    ),
 )
 
 
