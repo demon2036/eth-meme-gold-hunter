@@ -1,4 +1,5 @@
 import json
+import os
 import sqlite3
 import subprocess
 import time
@@ -20,9 +21,26 @@ from dexscreen.output.update_current_strategy_replay_audit import (
     build_current_strategy_replay_audit,
 )
 
-ROOT = Path('dexscreen/output')
+MODULE_OUTPUT_ROOT = Path(__file__).resolve().parent
+
+
+def _resolve_runtime_path_env(name: str, default: Path) -> Path:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default.resolve()
+    return Path(raw).expanduser().resolve()
+
+
+def _resolve_output_path_env(name: str, default: Path) -> Path:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default.resolve()
+    return Path(raw).expanduser().resolve()
+
+
+ROOT = _resolve_runtime_path_env("DEXSCREEN_RUNTIME_OUTPUT_ROOT", MODULE_OUTPUT_ROOT)
 API_URL = 'http://127.0.0.1:18083/api/live'
-OUTPUT = ROOT / 'live_goal_completion_audit.json'
+OUTPUT = _resolve_output_path_env("DEXSCREEN_AUDIT_OUTPUT_PATH", MODULE_OUTPUT_ROOT / 'live_goal_completion_audit.json')
 LIVE_STATE_PATH = ROOT / 'live_state.json'
 OBSERVER_PATH = ROOT / 'live_coverage_observer_12h.jsonl'
 DB_PATH = ROOT / 'dexscreen.db'
@@ -64,6 +82,15 @@ def read_live_pid(path, pattern):
     return pid
 
 
+def _fetchall_or_none(conn: sqlite3.Connection, query: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row] | None:
+    try:
+        return conn.execute(query, params).fetchall()
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc).lower():
+            return None
+        raise
+
+
 def load_observer_records():
     records = []
     if not OBSERVER_PATH.exists():
@@ -85,7 +112,7 @@ def load_forward_gold_tokens():
         return []
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
-    rows = conn.execute('''
+    rows = _fetchall_or_none(conn, '''
     SELECT f.token_address,
            MAX(f.trigger_ts) latest_trigger_ts,
            COUNT(*) gold_rows,
@@ -98,7 +125,10 @@ def load_forward_gold_tokens():
     WHERE o.gold_dog_success=1 OR o.gold_dog_success_6h=1
     GROUP BY f.token_address
     ORDER BY latest_trigger_ts DESC
-    ''').fetchall()
+    ''')
+    conn.close()
+    if rows is None:
+        return []
     result = []
     for row in rows:
         payload = json.loads(row['payload_json'] or '{}')
@@ -153,7 +183,8 @@ def load_strict_recent_alerts(limit=10):
         return []
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
-    rows = conn.execute(
+    rows = _fetchall_or_none(
+        conn,
         """
         SELECT a.detector, a.token_address, a.pool_address, a.trigger_ts, a.market_cap_usd alert_mc, a.payload_json,
                o.status, o.success, o.peak_market_cap_usd, o.peak_market_cap_ts, o.gain_pct,
@@ -167,7 +198,10 @@ def load_strict_recent_alerts(limit=10):
         LIMIT ?
         """,
         (int(limit),),
-    ).fetchall()
+    )
+    conn.close()
+    if rows is None:
+        return []
     result = []
     for row in rows:
         payload = json.loads(row["payload_json"] or "{}")
@@ -261,7 +295,8 @@ def load_strict_outcomes_by_gate(*, db_path=DB_PATH):
         return {}
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
-    rows = conn.execute(
+    rows = _fetchall_or_none(
+        conn,
         """
         SELECT a.payload_json,
                o.success, o.gold_dog_success,
@@ -270,8 +305,10 @@ def load_strict_outcomes_by_gate(*, db_path=DB_PATH):
         LEFT JOIN alert_outcomes o ON o.detector=a.detector AND o.pool_address=a.pool_address AND o.trigger_ts=a.trigger_ts
         WHERE a.detector='ENTER_100'
         """
-    ).fetchall()
+    )
     conn.close()
+    if rows is None:
+        return {}
     grouped: dict[str, dict[str, Any]] = {}
     for row in rows:
         payload = json.loads(row["payload_json"] or "{}")
@@ -322,6 +359,79 @@ def load_strict_outcomes_by_gate(*, db_path=DB_PATH):
             if bool(row["gold_dog_success_6h"]):
                 stats["gold_dog_hit_6h_alerts"] += 1
                 experiment_stats["gold_dog_hit_6h_alerts"] += 1
+    return grouped
+
+
+def load_strict_outcomes_by_experiment(*, db_path=DB_PATH):
+    db_path = Path(db_path)
+    if not db_path.exists():
+        return {}
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    rows = _fetchall_or_none(
+        conn,
+        """
+        SELECT a.payload_json,
+               o.success, o.gold_dog_success,
+               o.success_6h, o.gold_dog_success_6h
+        FROM alerts a
+        LEFT JOIN alert_outcomes o ON o.detector=a.detector AND o.pool_address=a.pool_address AND o.trigger_ts=a.trigger_ts
+        WHERE a.detector='ENTER_100'
+        """
+    )
+    conn.close()
+    if rows is None:
+        return {}
+    grouped: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        payload = json.loads(row["payload_json"] or "{}")
+        experiment_id = str(payload.get("strategy_experiment_id") or "unknown")
+        gate_label = strict_gate_label(payload)
+        stats = grouped.setdefault(
+            experiment_id,
+            {
+                "total_alerts": 0,
+                "completed_alerts": 0,
+                "hit_alerts": 0,
+                "gold_dog_hit_alerts": 0,
+                "completed_6h_alerts": 0,
+                "hit_6h_alerts": 0,
+                "gold_dog_hit_6h_alerts": 0,
+                "by_gate": {},
+            },
+        )
+        gate_stats = stats["by_gate"].setdefault(
+            gate_label,
+            {
+                "total_alerts": 0,
+                "completed_alerts": 0,
+                "hit_alerts": 0,
+                "gold_dog_hit_alerts": 0,
+                "completed_6h_alerts": 0,
+                "hit_6h_alerts": 0,
+                "gold_dog_hit_6h_alerts": 0,
+            },
+        )
+        stats["total_alerts"] += 1
+        gate_stats["total_alerts"] += 1
+        if row["success"] is not None:
+            stats["completed_alerts"] += 1
+            gate_stats["completed_alerts"] += 1
+            if bool(row["success"]):
+                stats["hit_alerts"] += 1
+                gate_stats["hit_alerts"] += 1
+            if bool(row["gold_dog_success"]):
+                stats["gold_dog_hit_alerts"] += 1
+                gate_stats["gold_dog_hit_alerts"] += 1
+        if row["success_6h"] is not None:
+            stats["completed_6h_alerts"] += 1
+            gate_stats["completed_6h_alerts"] += 1
+            if bool(row["success_6h"]):
+                stats["hit_6h_alerts"] += 1
+                gate_stats["hit_6h_alerts"] += 1
+            if bool(row["gold_dog_success_6h"]):
+                stats["gold_dog_hit_6h_alerts"] += 1
+                gate_stats["gold_dog_hit_6h_alerts"] += 1
     return grouped
 
 
@@ -632,7 +742,8 @@ def classify_late_gold_watch_rows(late_gold_watch, *, db_path=DB_PATH):
     result = []
     for item in late_gold_watch:
         token = str(item.get('token_address') or '').strip().lower()
-        rows = conn.execute(
+        rows = _fetchall_or_none(
+            conn,
             '''
             SELECT ts, market_cap_usd, price_change_m5_pct, price_change_h1_pct, price_change_h6_pct, tx_buys_m5, holder_count, raw_json
             FROM snapshots
@@ -640,19 +751,19 @@ def classify_late_gold_watch_rows(late_gold_watch, *, db_path=DB_PATH):
             ORDER BY ts ASC, market_cap_usd ASC
             ''',
             (token,),
-        ).fetchall()
-        try:
-            candidate_rows = conn.execute(
-                '''
-                SELECT seen_ts, market_cap_usd, decision, no_alert_reason, raw_json
-                FROM candidates_seen
-                WHERE lower(token_address)=?
-                ORDER BY seen_ts ASC
-                ''',
-                (token,),
-            ).fetchall()
-        except sqlite3.OperationalError:
-            candidate_rows = []
+        )
+        candidate_rows = _fetchall_or_none(
+            conn,
+            '''
+            SELECT seen_ts, market_cap_usd, decision, no_alert_reason, raw_json
+            FROM candidates_seen
+            WHERE lower(token_address)=?
+            ORDER BY seen_ts ASC
+            ''',
+            (token,),
+        )
+        rows = rows or []
+        candidate_rows = candidate_rows or []
         entry = {
             'symbol': item.get('symbol'),
             'token_address': token,
@@ -939,6 +1050,7 @@ def main():
     gold_hunter_refresher = load_gold_hunter_refresher_status()
     strict_recent_alerts = load_strict_recent_alerts()
     strict_outcomes_by_gate = load_strict_outcomes_by_gate()
+    strict_outcomes_by_experiment = load_strict_outcomes_by_experiment()
     monitor_pid = read_live_pid(ROOT / 'live_monitor_12h.pid', 'dexscreen.live_monitor')
     observer_pid = read_live_pid(ROOT / 'live_coverage_observer_12h.pid', 'live_coverage_observer_12h.py')
     refresher_pid_path = ROOT / 'live_goal_audit_refresher_12h.pid'
@@ -1025,6 +1137,7 @@ def main():
         },
         'strict_outcomes': strict,
         'strict_outcomes_by_gate': strict_outcomes_by_gate,
+        'strict_outcomes_by_experiment': strict_outcomes_by_experiment,
         'strict_recent_alerts': strict_recent_alerts,
         'snapshot_replay_annotation': snapshot_replay_annotation,
         'forward_gold_distinct_tokens': forward_gold_tokens,

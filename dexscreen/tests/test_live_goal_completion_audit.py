@@ -79,6 +79,20 @@ def test_load_live_api_falls_back_to_persisted_live_state_after_api_timeouts(tmp
     assert audit.load_live_api() == {"ok": True, "runtime_status": "ok", "board": []}
 
 
+def test_runtime_output_root_env_overrides_runtime_inputs_but_not_default_audit_output(tmp_path, monkeypatch) -> None:
+    runtime_root = tmp_path / "runtime"
+    monkeypatch.setenv("DEXSCREEN_RUNTIME_OUTPUT_ROOT", str(runtime_root))
+
+    audit = load_audit_module()
+
+    expected_root = runtime_root.resolve()
+    assert audit.ROOT == expected_root
+    assert audit.DB_PATH == expected_root / "dexscreen.db"
+    assert audit.LIVE_STATE_PATH == expected_root / "live_state.json"
+    assert audit.OBSERVER_PATH == expected_root / "live_coverage_observer_12h.jsonl"
+    assert audit.OUTPUT == Path(audit.__file__).resolve().parent / "live_goal_completion_audit.json"
+
+
 def test_late_gold_watch_item_marks_still_open_actionable_late_count_as_active_blocker() -> None:
     audit = load_audit_module()
 
@@ -247,6 +261,57 @@ def test_load_strict_outcomes_by_gate_surfaces_experiment_attribution(tmp_path) 
     gate = grouped["ENTER_100"]
     assert gate["by_experiment"]["exp/narr-boundary-v1"]["total_alerts"] == 1
     assert gate["by_experiment"]["exp/narr-boundary-v1"]["gold_dog_hit_alerts"] == 1
+
+
+def test_load_strict_outcomes_by_experiment_groups_by_gate(tmp_path) -> None:
+    audit = load_audit_module()
+    db_path = tmp_path / "dexscreen.db"
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        "CREATE TABLE alerts(detector TEXT, pool_address TEXT, token_address TEXT, trigger_ts INTEGER, market_cap_usd REAL, payload_json TEXT)"
+    )
+    conn.execute(
+        "CREATE TABLE alert_outcomes("
+        "detector TEXT, pool_address TEXT, trigger_ts INTEGER, "
+        "status TEXT, success INTEGER, peak_market_cap_usd REAL, gain_pct REAL, holder_count INTEGER, gold_dog_success INTEGER, gold_dog_status TEXT, "
+        "status_6h TEXT, success_6h INTEGER, peak_market_cap_usd_6h REAL, gain_pct_6h REAL, gold_dog_success_6h INTEGER, gold_dog_status_6h TEXT)"
+    )
+    conn.executemany(
+        "INSERT INTO alerts VALUES (?, ?, ?, ?, ?, ?)",
+        [
+            (
+                "ENTER_100",
+                "0xpool-exp1",
+                "0xexp1",
+                1000,
+                25_000.0,
+                json.dumps({"report_gate_source": "dex_ignition_precision", "strategy_experiment_id": "exp/a"}),
+            ),
+            (
+                "ENTER_100",
+                "0xpool-exp2",
+                "0xexp2",
+                1100,
+                55_000.0,
+                json.dumps({"report_gate_source": "ENTER_100", "strategy_experiment_id": "exp/a", "pre_holder_follow_up_reason": "x"}),
+            ),
+        ],
+    )
+    conn.executemany(
+        "INSERT INTO alert_outcomes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            ("ENTER_100", "0xpool-exp1", 1000, "TP", 1, 130_000.0, 140.0, 150, 1, "gold", "TP", 1, 130_000.0, 140.0, 1, "gold"),
+            ("ENTER_100", "0xpool-exp2", 1100, "FP", 0, 70_000.0, 10.0, 90, 0, "miss", "FP", 0, 70_000.0, 10.0, 0, "miss"),
+        ],
+    )
+    conn.commit()
+    conn.close()
+
+    grouped = audit.load_strict_outcomes_by_experiment(db_path=db_path)
+
+    assert grouped["exp/a"]["total_alerts"] == 2
+    assert grouped["exp/a"]["by_gate"]["dex_ignition_precision"]["gold_dog_hit_alerts"] == 1
+    assert grouped["exp/a"]["by_gate"]["pre_holder_follow_up_holder_confirmed_still_tradeable"]["hit_alerts"] == 0
 
 
 def test_load_gold_hunter_refresher_status_reports_pid_and_latest_candidate_timestamp(tmp_path, monkeypatch) -> None:
