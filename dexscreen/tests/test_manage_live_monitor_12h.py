@@ -85,6 +85,45 @@ def test_start_monitor_launches_detached_process_with_project_pythonpath(tmp_pat
     assert "4321" in pid_tmp_path.read_text()
 
 
+def test_start_monitor_bootstraps_missing_forward_config_from_template(tmp_path, monkeypatch) -> None:
+    manager = load_manager_module()
+    package_root = tmp_path / "dexscreen"
+    package_root.mkdir(parents=True, exist_ok=True)
+    template_path = package_root / "config.example.json"
+    template_path.write_text('{"rpc_url":"https://eth.drpc.org","db_path":"dexscreen/output/dexscreen.db"}', encoding="utf-8")
+    output_root = package_root / "output"
+    config_path = output_root / "live_monitor_forward_config.json"
+    pid_path = output_root / "live_monitor_12h.pid"
+    pid_tmp_path = output_root / "live_monitor_12h.pid.tmp"
+    log_path = output_root / "live_monitor_12h.log"
+    monkeypatch.setattr(manager, "PACKAGE_ROOT", package_root, raising=False)
+    monkeypatch.setattr(manager, "PROJECT_ROOT", package_root.parent, raising=False)
+    monkeypatch.setattr(manager, "OUTPUT_ROOT", output_root, raising=False)
+    monkeypatch.setattr(manager, "CONFIG_TEMPLATE_PATH", template_path, raising=False)
+    monkeypatch.setattr(manager, "CONFIG_PATH", config_path, raising=False)
+    monkeypatch.setattr(manager, "PID_PATH", pid_path, raising=False)
+    monkeypatch.setattr(manager, "PID_TMP_PATH", pid_tmp_path, raising=False)
+    monkeypatch.setattr(manager, "LOG_PATH", log_path, raising=False)
+    monkeypatch.setattr(manager, "pid_alive", lambda _pid: False)
+    checks = iter([False, True])
+    monkeypatch.setattr(manager, "port_responding", lambda _host, _port, _timeout=0.5: next(checks))
+    monkeypatch.setattr(manager.time, "sleep", lambda _seconds: None)
+
+    class FakePopen:
+        def __init__(self, args, **kwargs) -> None:
+            self.pid = 9876
+
+        def poll(self):
+            return None
+
+    monkeypatch.setattr(manager.subprocess, "Popen", FakePopen)
+
+    pid = manager.start_monitor(port=18089, wait_timeout_sec=1.0)
+
+    assert pid == 9876
+    assert config_path.read_text(encoding="utf-8") == template_path.read_text(encoding="utf-8")
+
+
 def test_stop_monitor_terminates_running_pid_and_clears_pid_files(tmp_path, monkeypatch) -> None:
     manager = load_manager_module()
     pid_path = tmp_path / "live_monitor_12h.pid"
