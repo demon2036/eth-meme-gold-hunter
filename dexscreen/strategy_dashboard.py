@@ -43,18 +43,6 @@ class StrategySpec:
 
 DEFAULT_STRATEGY_SPECS: tuple[StrategySpec, ...] = (
     StrategySpec(
-        id="baseline",
-        label="Baseline Quant",
-        description="主线量化正式报警引擎，作为所有实验线的对照组。",
-        port=18083,
-        api_live_url="http://127.0.0.1:18083/api/live",
-        db_path=REPO_ROOT / "dexscreen/output/dexscreen.db",
-        audit_path=REPO_ROOT / "dexscreen/output/live_goal_completion_audit.json",
-        output_root=REPO_ROOT / "dexscreen/output",
-        adjudicator_mode="quant_only",
-        accent="#7de0c3",
-    ),
-    StrategySpec(
         id="evidence",
         label="Narrative Evidence",
         description="辅助叙事预取 + boundary promote 实验线，目标是在不牺牲 recall 的情况下提纯 formal。",
