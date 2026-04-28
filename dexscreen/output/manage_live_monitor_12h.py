@@ -16,6 +16,7 @@ CONFIG_PATH = OUTPUT_ROOT / "live_monitor_forward_config.json"
 PID_PATH = OUTPUT_ROOT / "live_monitor_12h.pid"
 PID_TMP_PATH = OUTPUT_ROOT / "live_monitor_12h.pid.tmp"
 LOG_PATH = OUTPUT_ROOT / "live_monitor_12h.log"
+CONFIG_TEMPLATE_PATH = PACKAGE_ROOT / "config.example.json"
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 18083
@@ -70,6 +71,16 @@ def clear_pid_files() -> None:
             path.unlink()
         except FileNotFoundError:
             continue
+
+
+def ensure_config_path() -> Path:
+    if CONFIG_PATH.exists():
+        return CONFIG_PATH
+    if not CONFIG_TEMPLATE_PATH.exists():
+        raise FileNotFoundError(f"missing_config_template:{CONFIG_TEMPLATE_PATH}")
+    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG_PATH.write_text(CONFIG_TEMPLATE_PATH.read_text(encoding="utf-8"), encoding="utf-8")
+    return CONFIG_PATH
 
 
 def _command(
@@ -135,6 +146,7 @@ def start_monitor(
     if current_pid is not None and pid_alive(current_pid):
         return current_pid
     clear_pid_files()
+    ensure_config_path()
     OUTPUT_ROOT.mkdir(parents=True, exist_ok=True)
     LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
     command = _command(
