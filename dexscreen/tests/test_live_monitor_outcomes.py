@@ -153,6 +153,68 @@ def test_goal_md_watch_actions_are_forward_audit_only_not_stored_formal_alerts(t
     assert store.summarize_alert_outcomes(current_ts=1300)["total_alerts"] == 0
     assert store.summarize_forward_audits(current_ts=1300)["total_alerts"] == 1
 
+
+def test_enrich_board_with_alert_outcomes_persists_strategy_provenance_on_alerts_and_audits(tmp_path) -> None:
+    store = DexscreenStore(tmp_path / "dexscreen.db")
+    formal_row = {
+        "token_address": IGNITION_TOKEN,
+        "pair_address": "0xpair-formal-prov",
+        "symbol": "FORMALPROV",
+        "report_eligible": True,
+        "alert_eligible": True,
+        "alert_action": "ENTER_100",
+        "report_gate_source": "ENTER_100",
+        "report_gate_hits": ["dex_ignition", "ENTER_100"],
+        "source_tags": ["ignition"],
+        "latest_event_ts_ms": 1_200_000,
+        "market_cap_usd": 44_000.0,
+        "liquidity_usd": 12_000.0,
+        "m5_change_pct": 140.0,
+        "h1_change_pct": 170.0,
+        "m5_buys": 8,
+        "holder_count": 140,
+    }
+    watch_row = {
+        "token_address": PROMO_TOKEN,
+        "pair_address": "0xpair-watch-prov",
+        "symbol": "WATCHPROV",
+        "report_eligible": True,
+        "alert_eligible": True,
+        "alert_action": "PRE_HOLDER_GOLD_WATCH",
+        "report_gate_source": "PRE_HOLDER_GOLD_WATCH",
+        "report_gate_hits": ["dex_ignition", "PRE_HOLDER_GOLD_WATCH"],
+        "source_tags": ["ignition"],
+        "latest_event_ts_ms": 1_200_000,
+        "market_cap_usd": 42_000.0,
+        "liquidity_usd": 12_000.0,
+        "m5_change_pct": 160.0,
+        "h1_change_pct": 170.0,
+        "m5_buys": 8,
+        "holder_count": 80,
+        "forward_audit_action": "PRE_HOLDER_GOLD_WATCH",
+        "forward_audit_reason": "pre_holder_strong_momentum_low_mc",
+    }
+
+    enrich_board_with_alert_outcomes([formal_row, watch_row], store=store, current_ts=1300)
+
+    alert = store.get_latest_alert_for_token(token_address=IGNITION_TOKEN, detector="ENTER_100")
+    assert alert is not None
+    alert_payload = alert["payload"]
+    assert alert_payload["strategy_experiment_id"]
+    assert alert_payload["strategy_branch"]
+    assert alert_payload["adjudicator_mode"]
+    assert alert_payload["decision_path"]
+    assert alert_payload["candidate_class"]
+
+    audit = store.get_latest_forward_audit(pool_address="0xpair-watch-prov", action="PRE_HOLDER_GOLD_WATCH")
+    assert audit is not None
+    audit_payload = audit["payload"]
+    assert audit_payload["strategy_experiment_id"]
+    assert audit_payload["strategy_branch"]
+    assert audit_payload["adjudicator_mode"]
+    assert audit_payload["decision_path"]
+    assert audit_payload["candidate_class"]
+
 def test_enrich_board_with_alert_outcomes_suppresses_late_watch_after_token_enter_100(tmp_path) -> None:
     store = DexscreenStore(tmp_path / "dexscreen.db")
     store.record_alert(

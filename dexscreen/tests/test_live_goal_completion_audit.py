@@ -202,6 +202,53 @@ def test_load_strict_outcomes_by_gate_groups_alerts_by_follow_up_logic_and_gate_
     assert grouped["dex_ignition_precision"]["hit_alerts"] == 0
 
 
+def test_load_strict_outcomes_by_gate_surfaces_experiment_attribution(tmp_path) -> None:
+    audit = load_audit_module()
+    db_path = tmp_path / "dexscreen.db"
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        "CREATE TABLE alerts(detector TEXT, pool_address TEXT, token_address TEXT, trigger_ts INTEGER, market_cap_usd REAL, payload_json TEXT)"
+    )
+    conn.execute(
+        "CREATE TABLE alert_outcomes("
+        "detector TEXT, pool_address TEXT, trigger_ts INTEGER, "
+        "status TEXT, success INTEGER, peak_market_cap_usd REAL, gain_pct REAL, holder_count INTEGER, gold_dog_success INTEGER, gold_dog_status TEXT, "
+        "status_6h TEXT, success_6h INTEGER, peak_market_cap_usd_6h REAL, gain_pct_6h REAL, gold_dog_success_6h INTEGER, gold_dog_status_6h TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO alerts VALUES (?, ?, ?, ?, ?, ?)",
+        (
+            "ENTER_100",
+            "0xpool-exp",
+            "0xexp",
+            1300,
+            25_000.0,
+            json.dumps(
+                {
+                    "symbol": "EXP",
+                    "report_gate_source": "ENTER_100",
+                    "strategy_experiment_id": "exp/narr-boundary-v1",
+                    "strategy_branch": "exp/narr-boundary-v1",
+                    "adjudicator_mode": "boundary_only",
+                    "decision_path": "quant_formal->narrative_allow",
+                }
+            ),
+        ),
+    )
+    conn.execute(
+        "INSERT INTO alert_outcomes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ("ENTER_100", "0xpool-exp", 1300, "TP", 1, 120_000.0, 120.0, 160, 1, "gold", "TP", 1, 120_000.0, 120.0, 1, "gold"),
+    )
+    conn.commit()
+    conn.close()
+
+    grouped = audit.load_strict_outcomes_by_gate(db_path=db_path)
+
+    gate = grouped["ENTER_100"]
+    assert gate["by_experiment"]["exp/narr-boundary-v1"]["total_alerts"] == 1
+    assert gate["by_experiment"]["exp/narr-boundary-v1"]["gold_dog_hit_alerts"] == 1
+
+
 def test_load_gold_hunter_refresher_status_reports_pid_and_latest_candidate_timestamp(tmp_path, monkeypatch) -> None:
     audit = load_audit_module()
     pid_path = tmp_path / "gold_hunter_refresher_12h.pid"

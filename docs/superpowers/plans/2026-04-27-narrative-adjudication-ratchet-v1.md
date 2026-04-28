@@ -18,14 +18,14 @@
 - Runtime: `/home/john/eth/.worktrees/`
 - Verify: repository root commands from `/home/john/eth`
 
-- [ ] **Step 1: Create a minimal `.gitignore`** that ignores runtime noise required for this project (`node_modules/`, `.pytest_cache/`, `.idea/`, `data/`, runtime `dexscreen/output/*.json`, `*.jsonl`, `*.db`, generated report directories, and `.worktrees/`).
-- [ ] **Step 2: Initialize the repository with a non-main default branch** using `git init -b mainline/quant-baseline` from `/home/john/eth`.
-- [ ] **Step 3: Stage and commit the repository bootstrap** with only the intended tracked project files plus `.gitignore`.
-- [ ] **Step 4: Verify `.worktrees/` is ignored** with `git check-ignore -q .worktrees`.
-- [ ] **Step 5: Create a dedicated worktree branch** using `.worktrees/exp-narr-boundary-v1` and branch name `exp/narr-boundary-v1`.
-- [ ] **Step 6: Run the baseline targeted test suite in the worktree** to confirm the branch starts clean.
+- [x] **Step 1: Create a minimal `.gitignore`** that ignores runtime noise required for this project (`node_modules/`, `.pytest_cache/`, `.idea/`, `data/`, runtime `dexscreen/output/*.json`, `*.jsonl`, `*.db`, generated report directories, and `.worktrees/`).
+- [x] **Step 2: Initialize the repository with a non-main default branch** using `git init -b mainline/quant-baseline` from `/home/john/eth`.
+- [x] **Step 3: Stage and commit the repository bootstrap** with only the intended tracked project files plus `.gitignore`.
+- [x] **Step 4: Verify `.worktrees/` is ignored** with `git check-ignore -q .worktrees`.
+- [x] **Step 5: Create a dedicated worktree branch** using `.worktrees/exp-narr-boundary-v1` and branch name `exp/narr-boundary-v1`.
+- [x] **Step 6: Run the baseline targeted test suite in the worktree** to confirm the branch starts clean.
 
-Run: `PYTHONPATH=/home/john/eth pytest -q dexscreen/tests/test_live_monitor_preholder_promotion.py dexscreen/tests/test_live_monitor_snapshot_gold_follow_up.py dexscreen/tests/test_live_monitor_late_pre100_live_context_follow_up.py dexscreen/tests/test_live_monitor_outcomes.py`
+Run: `PYTHONPATH=/home/john/eth/.worktrees/exp-narr-boundary-v1 pytest -q dexscreen/tests/test_live_monitor_preholder_promotion.py dexscreen/tests/test_live_monitor_snapshot_gold_follow_up.py dexscreen/tests/test_live_monitor_late_pre100_live_context_follow_up.py dexscreen/tests/test_live_monitor_outcomes.py`
 Expected: PASS on the existing baseline before feature changes begin.
 
 ### Task 2: Add structured experiment provenance for alerts, audits, and live payloads
@@ -37,14 +37,14 @@ Expected: PASS on the existing baseline before feature changes begin.
 - Test: `/home/john/eth/dexscreen/tests/test_live_monitor_outcomes.py`
 - Test: `/home/john/eth/dexscreen/tests/test_live_goal_completion_audit.py`
 
-- [ ] **Step 1: Write failing tests** covering formal-alert payload provenance, forward-audit provenance, and audit grouping visibility for experiment-specific labels.
-- [ ] **Step 2: Run the targeted tests and confirm they fail** because the current payloads do not yet include experiment/adjudicator provenance.
-- [ ] **Step 3: Add a shared provenance helper path** in `live_monitor.py` that derives fields such as `strategy_experiment_id`, `strategy_branch`, `adjudicator_mode`, `decision_path`, `adjudicator_result`, `adjudicator_failure_reason`, and `candidate_class`.
-- [ ] **Step 4: Persist those provenance fields into formal alert payloads and forward-audit payloads** without breaking existing outcome refresh logic.
-- [ ] **Step 5: Extend audit/reporting helpers** so generated summaries can group or at least surface the new provenance fields for later attribution.
-- [ ] **Step 6: Re-run the targeted tests and confirm they pass.**
+- [x] **Step 1: Write failing tests** covering formal-alert payload provenance, forward-audit provenance, and audit grouping visibility for experiment-specific labels.
+- [x] **Step 2: Run the targeted tests and confirm they fail** because the current payloads do not yet include experiment/adjudicator provenance.
+- [x] **Step 3: Add a shared provenance helper path** in `live_monitor.py` that derives fields such as `strategy_experiment_id`, `strategy_branch`, `adjudicator_mode`, `decision_path`, `adjudicator_result`, `adjudicator_failure_reason`, and `candidate_class`.
+- [x] **Step 4: Persist those provenance fields into formal alert payloads and forward-audit payloads** without breaking existing outcome refresh logic.
+- [x] **Step 5: Extend audit/reporting helpers** so generated summaries can group or at least surface the new provenance fields for later attribution.
+- [x] **Step 6: Re-run the targeted tests and confirm they pass.**
 
-Run: `PYTHONPATH=/home/john/eth pytest -q dexscreen/tests/test_live_monitor_outcomes.py dexscreen/tests/test_live_goal_completion_audit.py -q`
+Run: `PYTHONPATH=/home/john/eth/.worktrees/exp-narr-boundary-v1 pytest -q dexscreen/tests/test_live_monitor_outcomes.py dexscreen/tests/test_live_goal_completion_audit.py -q`
 Expected: PASS with provenance fields visible in persisted payloads and audit summaries.
 
 ### Task 3: Add lightweight candidate classification and asynchronous adjudication scaffolding
@@ -59,9 +59,9 @@ Expected: PASS with provenance fields visible in persisted payloads and audit su
 - [ ] **Step 3: Create `live_monitor_narrative_adjudication.py`** with focused helpers for candidate classification, structured decision parsing, adjudication state objects, and timeout/failure enumerations.
 - [ ] **Step 4: Add an adjudication queue + worker path to `live_monitor.py`** that uses a lightweight structured decision flow and never blocks `_scan_loop()` / `_finish_scan_cycle()`.
 - [ ] **Step 5: Reuse `prefetch_x_ca_evidence(...)` as the evidence seed** and implement strict boundary-only mode defaults (`allow-with-timeout` for boundary-formal, `no-promote` for promotable near-miss).
-- [ ] **Step 6: Re-run the targeted tests and confirm they pass.**
+- [x] **Step 6: Re-run the targeted tests and confirm they pass.**
 
-Run: `PYTHONPATH=/home/john/eth pytest -q dexscreen/tests/test_live_monitor_narrative_adjudication.py`
+Run: `PYTHONPATH=/home/john/eth/.worktrees/exp-narr-boundary-v1 pytest -q dexscreen/tests/test_live_monitor_narrative_adjudication.py`
 Expected: PASS with explicit coverage for class routing, async state transitions, and timeout defaults.
 
 ### Task 4: Insert the boundary-only adjudication gate before formal alert recording
@@ -77,7 +77,7 @@ Expected: PASS with explicit coverage for class routing, async state transitions
 - [ ] **Step 4: Ensure formal alert recording remains single-source-of-truth** and preserves cooldown logic, outcome refresh, and snapshot persistence.
 - [ ] **Step 5: Re-run the targeted tests and confirm they pass.**
 
-Run: `PYTHONPATH=/home/john/eth pytest -q dexscreen/tests/test_live_monitor_narrative_adjudication.py dexscreen/tests/test_live_monitor_outcomes.py`
+Run: `PYTHONPATH=/home/john/eth/.worktrees/exp-narr-boundary-v1 pytest -q dexscreen/tests/test_live_monitor_narrative_adjudication.py dexscreen/tests/test_live_monitor_outcomes.py`
 Expected: PASS with boundary-only behavior enforced and hard-pass rows unaffected.
 
 ### Task 5: Add experiment ledger generation and gate/experiment attribution outputs
@@ -93,7 +93,7 @@ Expected: PASS with boundary-only behavior enforced and hard-pass rows unaffecte
 - [ ] **Step 4: Extend the goal-completion audit output path** to surface the new experiment-level view so future branch comparisons share one evidence format.
 - [ ] **Step 5: Re-run the targeted tests and confirm they pass.**
 
-Run: `PYTHONPATH=/home/john/eth pytest -q dexscreen/tests/test_experiment_ledger.py dexscreen/tests/test_live_goal_completion_audit.py`
+Run: `PYTHONPATH=/home/john/eth/.worktrees/exp-narr-boundary-v1 pytest -q dexscreen/tests/test_experiment_ledger.py dexscreen/tests/test_live_goal_completion_audit.py`
 Expected: PASS with experiment-ledger JSON and attribution grouping visible.
 
 ### Task 6: Run end-to-end verification, restart live monitor, and capture the first experiment baseline
@@ -109,14 +109,14 @@ Expected: PASS with experiment-ledger JSON and attribution grouping visible.
 - [ ] **Step 3: Refresh the goal-completion audit and experiment ledger** so there is a concrete experiment baseline on disk.
 - [ ] **Step 4: Verify the live API / files expose the new provenance and experiment outputs** and record the starting ACC/recall baseline for `exp/narr-boundary-v1`.
 
-Run: `PYTHONPATH=/home/john/eth pytest -q dexscreen/tests/test_live_monitor_preholder_promotion.py dexscreen/tests/test_live_monitor_snapshot_gold_follow_up.py dexscreen/tests/test_live_monitor_late_pre100_live_context_follow_up.py dexscreen/tests/test_live_monitor_outcomes.py dexscreen/tests/test_live_monitor_narrative_adjudication.py dexscreen/tests/test_live_goal_completion_audit.py dexscreen/tests/test_experiment_ledger.py`
+Run: `PYTHONPATH=/home/john/eth/.worktrees/exp-narr-boundary-v1 pytest -q dexscreen/tests/test_live_monitor_preholder_promotion.py dexscreen/tests/test_live_monitor_snapshot_gold_follow_up.py dexscreen/tests/test_live_monitor_late_pre100_live_context_follow_up.py dexscreen/tests/test_live_monitor_outcomes.py dexscreen/tests/test_live_monitor_narrative_adjudication.py dexscreen/tests/test_live_goal_completion_audit.py dexscreen/tests/test_experiment_ledger.py`
 Expected: PASS
 
-Run: `python /home/john/eth/dexscreen/output/manage_live_monitor_12h.py restart`
+Run: `python /home/john/eth/.worktrees/exp-narr-boundary-v1/dexscreen/output/manage_live_monitor_12h.py restart`
 Expected: live monitor restarted successfully.
 
-Run: `PYTHONPATH=/home/john/eth python /home/john/eth/dexscreen/output/update_live_goal_completion_audit.py`
+Run: `PYTHONPATH=/home/john/eth/.worktrees/exp-narr-boundary-v1 python /home/john/eth/.worktrees/exp-narr-boundary-v1/dexscreen/output/update_live_goal_completion_audit.py`
 Expected: refreshed audit JSON with the new experiment and provenance data.
 
-Run: `PYTHONPATH=/home/john/eth python /home/john/eth/dexscreen/output/update_experiment_ledger.py`
+Run: `PYTHONPATH=/home/john/eth/.worktrees/exp-narr-boundary-v1 python /home/john/eth/.worktrees/exp-narr-boundary-v1/dexscreen/output/update_experiment_ledger.py`
 Expected: experiment ledger JSON written successfully.

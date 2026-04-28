@@ -257,6 +257,9 @@ DEFAULT_ALERT_OUTCOME_WINDOW_SEC = int(os.environ.get("DEXSCREEN_ALERT_OUTCOME_W
 DEFAULT_ALERT_OUTCOME_6H_WINDOW_SEC = int(os.environ.get("DEXSCREEN_ALERT_OUTCOME_6H_WINDOW_SEC", "21600"))
 DEFAULT_ALERT_OUTCOME_TARGET_GAIN_PCT = float(os.environ.get("DEXSCREEN_ALERT_OUTCOME_TARGET_GAIN_PCT", "100"))
 FORMAL_ALERT_DETECTORS = ("ENTER_100", "ENTER_500")
+DEFAULT_STRATEGY_EXPERIMENT_ID = os.environ.get("DEXSCREEN_STRATEGY_EXPERIMENT_ID", "baseline.quant")
+DEFAULT_STRATEGY_BRANCH = os.environ.get("DEXSCREEN_STRATEGY_BRANCH", "mainline/quant-baseline")
+DEFAULT_ADJUDICATOR_MODE = os.environ.get("DEXSCREEN_ADJUDICATOR_MODE", "quant_only")
 API_USER_AGENT = "Mozilla/5.0"
 DEX_PAIR_URL = "https://api.dexscreener.com/latest/dex/pairs/ethereum/{pair}"
 DEX_TOKEN_PAIRS_URL = "https://api.dexscreener.com/token-pairs/v1/ethereum/{token}"
@@ -1357,6 +1360,37 @@ def row_is_formal_alert_eligible(row: dict[str, Any]) -> bool:
     gates = report_gate_hits(row)
     formal = set(FORMAL_ALERT_DETECTORS)
     return row_is_alert_eligible(row) and (action in formal or any(gate in formal for gate in gates))
+
+
+def strategy_provenance_payload(
+    row: dict[str, Any],
+    *,
+    candidate_class: str,
+    decision_path: str,
+    adjudicator_result: str = "not_run",
+    adjudicator_failure_reason: str = "",
+) -> dict[str, Any]:
+    return {
+        "strategy_experiment_id": str(
+            row.get("strategy_experiment_id")
+            or os.environ.get("DEXSCREEN_STRATEGY_EXPERIMENT_ID")
+            or DEFAULT_STRATEGY_EXPERIMENT_ID
+        ),
+        "strategy_branch": str(
+            row.get("strategy_branch")
+            or os.environ.get("DEXSCREEN_STRATEGY_BRANCH")
+            or DEFAULT_STRATEGY_BRANCH
+        ),
+        "adjudicator_mode": str(
+            row.get("adjudicator_mode")
+            or os.environ.get("DEXSCREEN_ADJUDICATOR_MODE")
+            or DEFAULT_ADJUDICATOR_MODE
+        ),
+        "decision_path": str(row.get("decision_path") or decision_path),
+        "adjudicator_result": str(row.get("adjudicator_result") or adjudicator_result),
+        "adjudicator_failure_reason": str(row.get("adjudicator_failure_reason") or adjudicator_failure_reason),
+        "candidate_class": str(row.get("candidate_class") or candidate_class),
+    }
 
 
 def report_priority_tuple(row: dict[str, Any]) -> tuple[Any, ...]:
@@ -3338,6 +3372,30 @@ def enrich_board_with_alert_outcomes(
         item = dict(row)
         pair_address = str(item.get("pair_address") or item.get("pair") or item.get("pool_address") or "").strip().lower()
         token_address = str(item.get("token_address") or "").strip().lower()
+        if row_is_formal_alert_eligible(item):
+            item.update(
+                strategy_provenance_payload(
+                    item,
+                    candidate_class="formal_alert",
+                    decision_path="quant_formal",
+                )
+            )
+        elif item.get("forward_audit_action"):
+            item.update(
+                strategy_provenance_payload(
+                    item,
+                    candidate_class="forward_audit_watch",
+                    decision_path="quant_forward_audit",
+                )
+            )
+        else:
+            item.update(
+                strategy_provenance_payload(
+                    item,
+                    candidate_class="context_only",
+                    decision_path="quant_context_only",
+                )
+            )
         latest_token_enter_100 = (
             store.get_latest_alert_for_token(token_address=token_address, detector="ENTER_100")
             if token_address
@@ -3392,6 +3450,11 @@ def enrich_board_with_alert_outcomes(
                 trigger_ts=trigger_ts,
                 market_cap_usd=safe_float(item.get("market_cap_usd")),
                 payload={
+                    **strategy_provenance_payload(
+                        item,
+                        candidate_class="forward_audit_watch",
+                        decision_path="quant_forward_audit",
+                    ),
                     "symbol": item.get("symbol"),
                     "reason": item.get("forward_audit_reason") or "",
                     "source_tags": item.get("source_tags") or [],
@@ -3421,6 +3484,11 @@ def enrich_board_with_alert_outcomes(
                     trigger_ts=trigger_ts,
                     market_cap_usd=safe_float(item.get("market_cap_usd")),
                     payload={
+                        **strategy_provenance_payload(
+                            item,
+                            candidate_class="formal_alert",
+                            decision_path="quant_formal",
+                        ),
                         "symbol": item.get("symbol"),
                         "source_tags": item.get("source_tags") or [],
                         "report_gate_hits": report_gate_hits(item),

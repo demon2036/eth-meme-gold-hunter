@@ -286,21 +286,42 @@ def load_strict_outcomes_by_gate(*, db_path=DB_PATH):
                 "completed_6h_alerts": 0,
                 "hit_6h_alerts": 0,
                 "gold_dog_hit_6h_alerts": 0,
+                "by_experiment": {},
+            },
+        )
+        experiment_id = str(payload.get("strategy_experiment_id") or "unknown")
+        experiment_stats = stats["by_experiment"].setdefault(
+            experiment_id,
+            {
+                "total_alerts": 0,
+                "completed_alerts": 0,
+                "hit_alerts": 0,
+                "gold_dog_hit_alerts": 0,
+                "completed_6h_alerts": 0,
+                "hit_6h_alerts": 0,
+                "gold_dog_hit_6h_alerts": 0,
             },
         )
         stats["total_alerts"] += 1
+        experiment_stats["total_alerts"] += 1
         if row["success"] is not None:
             stats["completed_alerts"] += 1
+            experiment_stats["completed_alerts"] += 1
             if bool(row["success"]):
                 stats["hit_alerts"] += 1
+                experiment_stats["hit_alerts"] += 1
             if bool(row["gold_dog_success"]):
                 stats["gold_dog_hit_alerts"] += 1
+                experiment_stats["gold_dog_hit_alerts"] += 1
         if row["success_6h"] is not None:
             stats["completed_6h_alerts"] += 1
+            experiment_stats["completed_6h_alerts"] += 1
             if bool(row["success_6h"]):
                 stats["hit_6h_alerts"] += 1
+                experiment_stats["hit_6h_alerts"] += 1
             if bool(row["gold_dog_success_6h"]):
                 stats["gold_dog_hit_6h_alerts"] += 1
+                experiment_stats["gold_dog_hit_6h_alerts"] += 1
     return grouped
 
 
