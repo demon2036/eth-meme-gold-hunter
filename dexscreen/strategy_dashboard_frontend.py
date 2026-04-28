@@ -13,22 +13,21 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     :root {{
-      --bg: #090d11;
-      --bg-soft: #10161d;
-      --panel: rgba(12, 18, 25, 0.88);
-      --panel-strong: rgba(16, 24, 34, 0.96);
-      --line: rgba(146, 173, 201, 0.16);
-      --line-strong: rgba(146, 173, 201, 0.28);
-      --ink: #eef5ff;
-      --muted: #8fa2b8;
-      --teal: #78e0d8;
-      --amber: #f1c27a;
-      --rose: #ff8f9b;
-      --violet: #af9cff;
-      --ok: #83f0b7;
-      --warn: #ffd27b;
-      --danger: #ff8f9b;
-      --shadow: 0 32px 70px rgba(0,0,0,.35);
+      --bg: #0a0f14;
+      --bg-soft: #111923;
+      --panel: rgba(13, 19, 26, 0.94);
+      --panel-strong: rgba(17, 26, 36, 0.98);
+      --line: rgba(116, 136, 158, 0.17);
+      --line-strong: rgba(116, 136, 158, 0.28);
+      --ink: #edf3fa;
+      --muted: #93a2b1;
+      --teal: #86c9c1;
+      --amber: #d5b277;
+      --rose: #f08f98;
+      --ok: #7fd6a2;
+      --warn: #d9bc7d;
+      --danger: #ec8b94;
+      --shadow: 0 28px 64px rgba(0,0,0,.34);
       --radius-lg: 28px;
       --radius-md: 18px;
       --radius-sm: 12px;
@@ -41,9 +40,9 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
       min-height: 100vh;
       color: var(--ink);
       background:
-        radial-gradient(circle at top left, rgba(120,224,216,0.12), transparent 30%),
-        radial-gradient(circle at top right, rgba(175,156,255,0.12), transparent 24%),
-        linear-gradient(180deg, #0a1015 0%, #070b0f 100%);
+        radial-gradient(circle at top left, rgba(134,201,193,0.08), transparent 26%),
+        radial-gradient(circle at 85% 0%, rgba(213,178,119,0.06), transparent 20%),
+        linear-gradient(180deg, #0b1117 0%, #070b10 100%);
       font: 13px/1.55 var(--mono);
     }}
     body::before {{
@@ -58,61 +57,57 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
       mask-image: radial-gradient(circle at center, black 56%, transparent 100%);
       opacity: .45;
     }}
-    .shell {{ max-width: 1660px; margin: 0 auto; padding: 24px; position: relative; z-index: 1; }}
+    .shell {{ max-width: 1740px; margin: 0 auto; padding: 20px 24px 24px; position: relative; z-index: 1; }}
     .hero {{
       display: grid;
-      grid-template-columns: minmax(0, 1.4fr) minmax(320px, .9fr);
-      gap: 18px;
-      margin-bottom: 18px;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+      margin-bottom: 14px;
     }}
     .hero-card, .matrix-card, .detail-card, .status-card {{
       border: 1px solid var(--line);
-      background: linear-gradient(180deg, rgba(12,18,25,.92), rgba(10,14,20,.86));
+      background: linear-gradient(180deg, rgba(13,19,26,.96), rgba(10,15,21,.92));
       box-shadow: var(--shadow);
       border-radius: var(--radius-lg);
       backdrop-filter: blur(20px);
     }}
-    .hero-card {{ padding: 28px 30px; position: relative; overflow: hidden; }}
+    .hero-card {{ padding: 22px 24px; position: relative; overflow: hidden; }}
     .hero-card::after {{
       content: "";
       position: absolute;
       inset: 0;
-      background: linear-gradient(125deg, rgba(120,224,216,.09), transparent 30%, rgba(241,194,122,.04) 70%, transparent 100%);
+      background: linear-gradient(125deg, rgba(134,201,193,.07), transparent 28%, rgba(213,178,119,.03) 72%, transparent 100%);
       pointer-events: none;
     }}
-    .eyebrow {{ color: var(--teal); letter-spacing: .24em; text-transform: uppercase; font-size: 11px; margin-bottom: 14px; }}
-    h1 {{ margin: 0; font: 700 46px/1.02 var(--display); letter-spacing: -.04em; }}
-    .hero-copy {{ margin: 14px 0 0; max-width: 760px; color: #c7d7ea; font-size: 14px; line-height: 1.75; }}
-    .hero-meta {{ margin-top: 22px; display:flex; flex-wrap: wrap; gap: 10px; }}
+    .hero-top {{ display:flex; justify-content:space-between; gap: 16px; align-items:flex-start; flex-wrap:wrap; }}
+    .eyebrow {{ color: var(--teal); letter-spacing: .24em; text-transform: uppercase; font-size: 10px; margin-bottom: 10px; }}
+    h1 {{ margin: 0; font: 700 42px/1 var(--display); letter-spacing: -.045em; }}
+    .hero-copy {{ margin: 10px 0 0; max-width: 980px; color: #b7c4d0; font-size: 12px; line-height: 1.7; }}
+    .hero-meta {{ display:flex; flex-wrap: wrap; gap: 8px; justify-content:flex-end; align-self:flex-start; }}
     .chip {{
       display: inline-flex; align-items: center; gap: 8px;
-      padding: 9px 12px; border-radius: 999px; border: 1px solid var(--line);
-      background: rgba(255,255,255,.03); color: var(--muted); font-size: 12px;
+      padding: 8px 11px; border-radius: 999px; border: 1px solid var(--line);
+      background: rgba(255,255,255,.025); color: var(--muted); font-size: 11px;
     }}
     .chip strong {{ color: var(--ink); font-weight: 600; }}
-    .hero-stats {{ display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; padding: 22px; }}
-    .stat-card {{ padding: 18px; border: 1px solid var(--line); border-radius: var(--radius-md); background: rgba(255,255,255,.03); }}
-    .stat-card small {{ display:block; color: var(--muted); text-transform: uppercase; letter-spacing: .14em; font-size: 10px; margin-bottom: 10px; }}
-    .stat-card strong {{ display:block; font: 700 28px/1 var(--display); letter-spacing: -.04em; }}
-    .stat-card span {{ display:block; margin-top: 10px; color: #c7d7ea; line-height: 1.7; }}
-    .layout {{ display:grid; grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); gap: 18px; }}
-    .matrix-card {{ padding: 18px; }}
-    .detail-card {{ padding: 18px; min-height: 960px; }}
+    .layout {{ display:grid; grid-template-columns: minmax(340px, 430px) minmax(0, 1fr); gap: 16px; }}
+    .matrix-card {{ padding: 20px; }}
+    .detail-card {{ padding: 20px; min-height: 960px; }}
     .section-head {{ display:flex; justify-content:space-between; align-items:flex-end; gap: 12px; margin-bottom: 14px; }}
     .section-head h2 {{ margin:0; font:700 26px/1.05 var(--display); letter-spacing:-.03em; }}
     .section-head p {{ margin:8px 0 0; color: var(--muted); max-width: 520px; line-height: 1.6; }}
     .section-pill {{ color: var(--teal); text-transform: uppercase; letter-spacing: .16em; font-size: 10px; }}
-    .strategy-grid {{ display:grid; gap: 12px; }}
+    .strategy-grid {{ display:grid; gap: 14px; }}
     .strategy-tile {{
       border: 1px solid var(--line); border-radius: 20px; background: rgba(255,255,255,.025);
-      padding: 16px; cursor: pointer; transition: transform .18s ease, border-color .18s ease, background .18s ease;
+      padding: 18px; cursor: pointer; transition: transform .18s ease, border-color .18s ease, background .18s ease;
       box-shadow: inset 0 1px 0 rgba(255,255,255,.03);
     }}
     .strategy-tile:hover {{ transform: translateY(-2px); border-color: rgba(255,255,255,.25); background: rgba(255,255,255,.045); }}
     .strategy-tile.active {{ border-color: var(--accent, var(--teal)); background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }}
     .tile-top {{ display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }}
     .tile-title {{ font: 700 22px/1 var(--display); letter-spacing: -.03em; }}
-    .tile-sub {{ margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.65; }}
+    .tile-sub {{ margin-top: 8px; color: var(--muted); font-size: 11px; line-height: 1.6; }}
     .badge {{ display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:6px 9px; border:1px solid var(--line); font-size:11px; color: var(--muted); }}
     .badge.ok {{ color: var(--ok); background: rgba(131,240,183,.08); border-color: rgba(131,240,183,.18); }}
     .badge.warn {{ color: var(--warn); background: rgba(255,210,123,.08); border-color: rgba(255,210,123,.18); }}
@@ -144,7 +139,7 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
       border-radius: 999px; padding: 8px 12px; cursor:pointer; font: 12px/1 var(--mono);
     }}
     .filter-btn.active {{ color: var(--ink); border-color: var(--teal); box-shadow: 0 0 0 1px rgba(120,224,216,.16); }}
-    .table-wrap {{ border:1px solid var(--line); border-radius: 18px; overflow:auto; max-height: 640px; background: rgba(0,0,0,.12); }}
+    .table-wrap {{ border:1px solid var(--line); border-radius: 18px; overflow:auto; max-height: 680px; background: rgba(0,0,0,.16); }}
     table {{ width:100%; border-collapse: collapse; min-width: 1320px; }}
     th, td {{ padding: 12px 12px; border-bottom: 1px solid rgba(255,255,255,.06); vertical-align: top; }}
     th {{ position: sticky; top: 0; z-index: 1; background: rgba(9,13,18,.95); color: var(--muted); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; text-align:left; }}
@@ -169,7 +164,7 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
     @media (max-width: 820px) {{
       .shell {{ padding: 14px; }}
       h1 {{ font-size: 34px; }}
-      .hero-stats, .tile-metrics, .kpi-grid {{ grid-template-columns: 1fr; }}
+      .tile-metrics, .kpi-grid {{ grid-template-columns: 1fr; }}
     }}
   </style>
 </head>
@@ -177,36 +172,18 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
   <main class="shell">
     <section class="hero">
       <article class="hero-card">
-        <div class="eyebrow">quant command · live observability</div>
-        <h1>ETH Strategy Atlas</h1>
-        <p class="hero-copy">把 baseline、evidence、time-bucket、KOL veto 等实时策略拉到同一块指挥台上：看清谁在跑、跑了多久、报了多少、成熟了多少、命中了多少真金狗，以及每一笔正式报警的真实战果。</p>
-        <div class="hero-meta">
-          <span class="chip"><strong id="generatedAt">--</strong> latest refresh</span>
-          <span class="chip"><strong id="runningCount">0</strong> strategies online</span>
-          <span class="chip"><strong id="totalStrategies">0</strong> tracked lanes</span>
+        <div class="hero-top">
+          <div>
+            <div class="eyebrow">quant command · live observability</div>
+            <h1>ETH Strategy Atlas</h1>
+            <p class="hero-copy">多策略实时指挥台：直接比较 formal ACC、gold hits、runtime health 和每笔 alert 的真实战果。</p>
+          </div>
+          <div class="hero-meta">
+            <span class="chip"><strong id="generatedAt">--</strong> refresh</span>
+            <span class="chip"><strong id="runningCount">0</strong> online</span>
+            <span class="chip"><strong id="totalStrategies">0</strong> lanes</span>
+          </div>
         </div>
-      </article>
-      <article class="hero-card hero-stats">
-        <section class="stat-card">
-          <small>Primary Mission</small>
-          <strong>Formal ACC</strong>
-          <span>所有策略统一看真正式报警 ACC，而不是只看报警热闹不热闹。</span>
-        </section>
-        <section class="stat-card">
-          <small>Drill Down</small>
-          <strong>1h Gold / 6h Gold</strong>
-          <span>点进单策略直接看每笔报警的 Alert MC、Peak MC、1h/6h 成熟状态与历史最高。</span>
-        </section>
-        <section class="stat-card">
-          <small>Runtime</small>
-          <strong>Process Uptime</strong>
-          <span>监控 monitor / observer / audit 三条进程的存活和运行时长，避免“策略挂了还以为在跑”。</span>
-        </section>
-        <section class="stat-card">
-          <small>Decision Quality</small>
-          <strong>Live Provenance</strong>
-          <span>保留 strategy branch、adjudicator mode、decision path，后续优化不会混账。</span>
-        </section>
       </article>
     </section>
 
@@ -216,7 +193,7 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
           <div>
             <div class="section-pill">strategy matrix</div>
             <h2>Strategies</h2>
-            <p>横向比较每条策略的正式报警、已成熟数、1h/6h 命中、真 ACC、运行状态与 uptime。</p>
+            <p>横向看 formal ACC、成熟数、gold 命中和运行状态。</p>
           </div>
           <div class="flash" id="matrixFlash">booting…</div>
         </div>
@@ -227,7 +204,7 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
         <div id="strategyDetail" class="empty">
           <div>
             <strong>Pick a strategy</strong>
-            <span>左侧选择一条策略后，这里会展开量化管理详情、进程状态和报警战绩。</span>
+            <span>选择左侧策略后展开实时详情和报警战绩。</span>
           </div>
         </div>
       </article>
