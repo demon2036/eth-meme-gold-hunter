@@ -56,6 +56,7 @@ from dexscreen.live_monitor_source_blind_follow_up import (
     source_blind_watch_reason,
 )
 from dexscreen.live_monitor_sources import run_timed_source_fetches
+from dexscreen.report_run_retention import prune_report_run_artifacts
 from dexscreen.runner import poll_movers_once
 from dexscreen.store import DexscreenStore
 
@@ -4538,30 +4539,33 @@ def generate_report_run(row: dict[str, Any], x_ca_prefetch: dict[str, Any] | Non
                 **agent_fields,
             }
         raise RuntimeError(f"report_timeout_{report_timeout_sec}s") from exc
-    (run_dir / "stdout.log").write_text(proc.stdout or "", encoding="utf-8")
-    (run_dir / "stderr.log").write_text(proc.stderr or "", encoding="utf-8")
-    if proc.returncode != 0:
-        raise RuntimeError((proc.stderr or proc.stdout or f"codex exited {proc.returncode}").strip()[:1000])
-    markdown = (run_dir / "last_message.txt").read_text(encoding="utf-8", errors="replace").strip()
-    if not markdown:
-        markdown = (proc.stdout or "").strip()
-    if not markdown:
-        raise RuntimeError("empty_report")
-    report_path = run_dir / "report.md"
-    report_path.write_text(markdown, encoding="utf-8")
-    mirror_dir = REPORT_MIRROR_ROOT / run_id
-    mirror_dir.mkdir(parents=True, exist_ok=True)
-    mirror_path = mirror_dir / "report.md"
-    mirror_path.write_text(markdown, encoding="utf-8")
-    agent_fields = parse_agent_alert_decision(markdown)
-    return {
-        "run_id": run_id,
-        "run_dir": str(run_dir),
-        "report_path": str(report_path),
-        "report_url": f"/reports/{run_id}/report.md",
-        "excerpt": compact_report_excerpt(markdown),
-        **agent_fields,
-    }
+    try:
+        (run_dir / "stdout.log").write_text(proc.stdout or "", encoding="utf-8")
+        (run_dir / "stderr.log").write_text(proc.stderr or "", encoding="utf-8")
+        if proc.returncode != 0:
+            raise RuntimeError((proc.stderr or proc.stdout or f"codex exited {proc.returncode}").strip()[:1000])
+        markdown = (run_dir / "last_message.txt").read_text(encoding="utf-8", errors="replace").strip()
+        if not markdown:
+            markdown = (proc.stdout or "").strip()
+        if not markdown:
+            raise RuntimeError("empty_report")
+        report_path = run_dir / "report.md"
+        report_path.write_text(markdown, encoding="utf-8")
+        mirror_dir = REPORT_MIRROR_ROOT / run_id
+        mirror_dir.mkdir(parents=True, exist_ok=True)
+        mirror_path = mirror_dir / "report.md"
+        mirror_path.write_text(markdown, encoding="utf-8")
+        agent_fields = parse_agent_alert_decision(markdown)
+        return {
+            "run_id": run_id,
+            "run_dir": str(run_dir),
+            "report_path": str(report_path),
+            "report_url": f"/reports/{run_id}/report.md",
+            "excerpt": compact_report_excerpt(markdown),
+            **agent_fields,
+        }
+    finally:
+        prune_report_run_artifacts(run_dir)
 
 
 def build_parser() -> argparse.ArgumentParser:

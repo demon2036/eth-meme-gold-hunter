@@ -80,6 +80,53 @@ def test_generate_report_run_passes_twelve_minute_timeout(monkeypatch, tmp_path)
         tmp_path / "runs" / "1777000000-FIRE-0x33333333" / "prompt.txt"
     ).read_text(encoding="utf-8")
 
+
+def test_generate_report_run_prunes_codex_home_after_success(monkeypatch, tmp_path) -> None:
+    import dexscreen.live_monitor as lm
+
+    monkeypatch.setattr(lm, "REPORT_ROOT", tmp_path / "runs")
+    monkeypatch.setattr(lm, "REPORT_MIRROR_ROOT", tmp_path / "mirror")
+    monkeypatch.setattr(lm.time, "time", lambda: 1777000010)
+    monkeypatch.setattr(
+        lm,
+        "fetch_json",
+        lambda session, url: (
+            [{"pairAddress": "0xpair", "liquidity": {"usd": 10_000}, "volume": {"m5": 1_000}}]
+            if "token-pairs" in url
+            else {}
+        ),
+    )
+    monkeypatch.setattr(lm, "prefetch_x_ca_evidence", lambda row, summary: {"status": "disabled", "results": []})
+
+    def fake_run(cmd, *, cwd, env, capture_output, text, timeout=None):
+        codex_home = Path(env["CODEX_HOME"])
+        codex_home.mkdir(parents=True, exist_ok=True)
+        (codex_home / "cache.bin").write_text("heavy-cache", encoding="utf-8")
+        last_message = Path(cmd[cmd.index("--output-last-message") + 1])
+        last_message.write_text("# report\nok", encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, stdout="out", stderr="")
+
+    monkeypatch.setattr(lm.subprocess, "run", fake_run)
+
+    result = lm.generate_report_run(
+        {
+            "token_address": "0x3333333333333333333333333333333333333333",
+            "pair_address": "",
+            "symbol": "FIRE",
+            "name": "Fire",
+            "latest_event_time": "2026-04-24T16:45:41+00:00",
+            "report_eligible": True,
+            "report_gate_source": "dex_ignition",
+            "source_tags": ["ignition"],
+        }
+    )
+
+    run_dir = Path(result["run_dir"])
+    assert (run_dir / "report.md").is_file()
+    assert (run_dir / "stdout.log").is_file()
+    assert not (run_dir / ".codex_home").exists()
+
+
 def test_parse_agent_alert_decision_extracts_narrative_fields() -> None:
     import dexscreen.live_monitor as lm
 
