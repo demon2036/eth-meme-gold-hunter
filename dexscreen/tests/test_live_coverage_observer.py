@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 def load_observer_module():
-    path = Path("dexscreen/output/live_coverage_observer_12h.py")
+    path = Path(__file__).resolve().parents[1] / "output" / "live_coverage_observer_12h.py"
     spec = importlib.util.spec_from_file_location("live_coverage_observer_12h", path)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -284,3 +284,18 @@ def test_observer_records_fast_lane_health_fields(monkeypatch) -> None:
     assert event["next_refresh_delta_sec"] == 10
     assert event["last_source_timings_sec"] == payload["last_source_timings_sec"]
     assert event["board_count"] == 0
+
+
+def test_observer_runtime_env_overrides_output_and_api_url(monkeypatch, tmp_path) -> None:
+    runtime_root = tmp_path / "runtime"
+    output_path = tmp_path / "observer.jsonl"
+    monkeypatch.setenv("DEXSCREEN_RUNTIME_OUTPUT_ROOT", str(runtime_root))
+    monkeypatch.setenv("DEXSCREEN_COVERAGE_OBSERVER_OUT_PATH", str(output_path))
+    monkeypatch.setenv("DEXSCREEN_LIVE_API_URL", "http://127.0.0.1:28083/api/live")
+    monkeypatch.setenv("DEXSCREEN_OBSERVER_DURATION_SEC", "900")
+
+    observer = load_observer_module()
+
+    assert observer.OUT == output_path.resolve()
+    assert observer.URL == "http://127.0.0.1:28083/api/live"
+    assert int(observer.END - observer.time.time()) <= 900

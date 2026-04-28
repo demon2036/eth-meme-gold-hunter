@@ -5,9 +5,26 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-OUT = Path('dexscreen/output/live_coverage_observer_12h.jsonl')
-URL = 'http://127.0.0.1:18083/api/live'
-END = time.time() + 12 * 3600
+MODULE_OUTPUT_ROOT = Path(__file__).resolve().parent
+
+
+def _resolve_runtime_output_root() -> Path:
+    raw = str(os.environ.get("DEXSCREEN_RUNTIME_OUTPUT_ROOT") or "").strip()
+    if not raw:
+        return MODULE_OUTPUT_ROOT
+    return Path(raw).expanduser().resolve()
+
+
+def _resolve_output_path() -> Path:
+    raw = str(os.environ.get("DEXSCREEN_COVERAGE_OBSERVER_OUT_PATH") or "").strip()
+    if raw:
+        return Path(raw).expanduser().resolve()
+    return _resolve_runtime_output_root() / "live_coverage_observer_12h.jsonl"
+
+
+OUT = _resolve_output_path()
+URL = str(os.environ.get("DEXSCREEN_LIVE_API_URL") or "http://127.0.0.1:18083/api/live").strip()
+END = time.time() + int(os.environ.get("DEXSCREEN_OBSERVER_DURATION_SEC", str(12 * 3600)))
 LIVE_GAINER_RECALL_MIN_REFERENCE_MC = float(os.environ.get('DEXSCREEN_LIVE_GAINER_RECALL_MIN_REFERENCE_MC', '100000'))
 
 def parse_ts(value):
@@ -317,6 +334,7 @@ def observe_once():
 def main():
     while time.time() < END:
         event = observe_once()
+        OUT.parent.mkdir(parents=True, exist_ok=True)
         with OUT.open('a', encoding='utf-8') as handle:
             handle.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + '\n')
         time.sleep(60)

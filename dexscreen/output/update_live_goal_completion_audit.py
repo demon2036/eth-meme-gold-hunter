@@ -39,7 +39,7 @@ def _resolve_output_path_env(name: str, default: Path) -> Path:
 
 
 ROOT = _resolve_runtime_path_env("DEXSCREEN_RUNTIME_OUTPUT_ROOT", MODULE_OUTPUT_ROOT)
-API_URL = 'http://127.0.0.1:18083/api/live'
+API_URL = str(os.environ.get("DEXSCREEN_LIVE_API_URL") or 'http://127.0.0.1:18083/api/live').strip()
 OUTPUT = _resolve_output_path_env("DEXSCREEN_AUDIT_OUTPUT_PATH", MODULE_OUTPUT_ROOT / 'live_goal_completion_audit.json')
 LIVE_STATE_PATH = ROOT / 'live_state.json'
 OBSERVER_PATH = ROOT / 'live_coverage_observer_12h.jsonl'

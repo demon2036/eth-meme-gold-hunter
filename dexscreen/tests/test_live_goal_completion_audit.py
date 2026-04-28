@@ -93,6 +93,14 @@ def test_runtime_output_root_env_overrides_runtime_inputs_but_not_default_audit_
     assert audit.OUTPUT == Path(audit.__file__).resolve().parent / "live_goal_completion_audit.json"
 
 
+def test_live_api_url_env_override_updates_audit_api_target(monkeypatch) -> None:
+    monkeypatch.setenv("DEXSCREEN_LIVE_API_URL", "http://127.0.0.1:28083/api/live")
+
+    audit = load_audit_module()
+
+    assert audit.API_URL == "http://127.0.0.1:28083/api/live"
+
+
 def test_late_gold_watch_item_marks_still_open_actionable_late_count_as_active_blocker() -> None:
     audit = load_audit_module()
 
