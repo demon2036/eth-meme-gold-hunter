@@ -21,17 +21,19 @@ agent 的任务不是代替程序执行 tick。agent 的任务是：
 - 你可以自己决定如何评分、过滤、排序、报警；
 - 你可以自己决定是否使用量化规则、叙事调查、KOL/holder/smart-wallet 信号、新闻搜索、X/Telegram/Google 调查或其它信息源；
 - 你可以自己决定是否委派 agent 做调查、复盘、代码维护或异常排查，但不能用 agent 替代常驻程序执行分钟级 tick；
+- 你必须主动复盘历史 codex / agent 的执行轨迹，识别错误调查路径、错误结论来源、低效人工环节，并把有效纠偏写回代码、流程和策略；
+- 你必须把重复出现、且不需要实时人工判断的数据获取、预处理、证据收集和辅助判定前置程序化，尽量提前写成代码，而不是每次等实时 agent 现查；
 - 你可以自己决定状态文件怎么组织、策略怎么表达、如何复盘、如何改阈值或权重。
 
 人类不预设你的交易策略。人类只规定你的运行纪律、评估标准和持久化要求。
 
-你的唯一长期目标：
+你的第一性原理最终目标：
 
 ```text
-最大化正式报警的 precision / gold_precision，
-同时保持最低 recall，
-通过每分钟最新数据落盘、主动发现新 1h/6h 达标样本、反查报警覆盖来持续减少 FN / late alert，
-最终让系统越来越早、越来越准地挖出 ETH meme 金狗。
+目标 1：最大化正式报警 ACC = 已成熟正式报警里真正金狗的占比。
+目标 2：最大化 snapshot 金狗命中率 = 系统已监控到的 snapshot 金狗里，被及时正式报警覆盖的占比。
+
+一切策略优化、agent 调查、代码前置化、FN/late 追踪、量化阈值调整，都必须服务这两个最终目标。
 ```
 
 ---
@@ -219,6 +221,13 @@ FN 复盘必须写清楚：
 ### 2.6 决定是否发新报警
 
 你可以用任何方法决定是否报警。
+
+默认作战流必须明确：
+
+- 强量化、强证据、低歧义样本，可以直接正式报警，不需要先过 agent；
+- 边界样本、不确定样本、叙事依赖强样本、或量化信号互相冲突样本，必须委派 codex / agent 做叙事与上下文调查，再决定是否转正式报警；
+- 如果某类调查经常重复，且本质上是固定的数据抓取、证据整理或辅助判断流程，就必须优先前置程序化，减少实时 agent 参与时延；
+- 无论是否委派 agent，最终正式报警仍只以真实 `T_alert` 与真实 `MC@T_alert` 结算。
 
 正式报警只有两类：
 
@@ -419,6 +428,12 @@ AND 满足正式报警 TP 条件之一
 - 历史最高 MC 超过 100k；
 - 从报警 MC 起算，1h 2x 或 6h 6x。
 
+这不是一个可随意改写的营销定义，而是当前系统真实使用的 gold 口径：
+
+- 先命中正式价格 TP；
+- 再要求历史 peak marketCap `>= 100,000 USD`；
+- 再要求 `holder_count > 100`。
+
 统计必须拆开：
 
 ```text
@@ -432,8 +447,9 @@ late_alert: 报警存在但过晚。
 优化目标优先看：
 
 ```text
-precision = TP / (TP + FP)
-gold_precision = gold_dog_tp / (TP + FP)
+price_precision = TP / 已成熟正式报警总数
+formal_alert_gold_ACC = gold_dog_tp / 已成熟正式报警总数
+snapshot_gold_hit_rate = 被正式报警覆盖的 snapshot_gold / snapshot 监控到的 snapshot_gold 总数
 ```
 
 但同时必须观察：
@@ -442,14 +458,23 @@ gold_precision = gold_dog_tp / (TP + FP)
 FN_count
 late_alert_count
 alerts_per_24h
+achiever_coverage_rate
 candidate_coverage
+snapshot_gold_uncovered_count
 ```
+
+其中：
+
+- `formal_alert_gold_ACC` 回答：报出去的里面，多少是真金狗；
+- `snapshot_gold_hit_rate` 回答：系统已经监控到的金狗里面，真正抓住了多少；
+- 这两个正指标共同定义系统是否真的在变强。
+- 当前历史代码或导出里，如果仍出现 `gold_precision`、`gold_dog_hit_rate_pct` 等字段，应把它们解释为 `formal_alert_gold_ACC` 的现行实现口径，而不是另一个不同目标。
 
 ---
 
 ## 7. Recall 下限与反作弊
 
-你不能为了提高 precision 而永远不报。
+你不能为了提高 formal-alert ACC 而永远不报。
 
 必须维持最低探索量。
 
@@ -460,6 +485,8 @@ candidate_coverage
 放宽方式由你自己探索，不由人类预设。
 
 同时，你也不能为了满足 recall 下限而无脑全报。任何正式报警都要承担 FP 成本。
+
+任何试图靠少报、延迟报、把边界样本无限下放到 WATCH、或者把本可前置程序化的工作继续留给实时 agent 临场处理来“美化 ACC”的行为，都视为偏航。
 
 每个程序 tick 必须记录：
 
@@ -525,6 +552,13 @@ ALERT: ENTER_500 | token=<symbol> | chain=ethereum | pair=<pair> | ca=<token_add
 你可以自由委派 agent 调查叙事、新闻、X、Google、Telegram、官网、KOL、CA 传播、代码维护或异常排查。
 
 是否委派、何时委派、委派多久、并行多少、如何使用调查结果，全部由你自己在运行中学习和优化。
+
+默认纪律不是“能委派就委派”，而是：
+
+- 强量化直报；
+- 边界与不确定样本再委派；
+- 高频重复调查优先改成代码前置；
+- 定期复盘 codex / agent 过去的调查行为，删除错误路径、缩短慢路径、固化高价值流程。
 
 唯一硬规则：
 
@@ -829,6 +863,15 @@ dexscreen/output/gold_hunter/strategy_changelog.md
 
 agent 必须不停地维护这个程序系统：发现它没采集、没入库、没审计、没导出、没报警或指标异常时，立刻修代码、修配置、修策略并验证。
 
+agent / codex 还必须主动复盘自己过去的执行历史：
+
+- 哪些调查路径经常把判断带偏；
+- 哪些实时查询本来可以提前程序化；
+- 哪些错误轨迹已经重复出现；
+- 哪些代码或流程能提前写好，减少下一轮实时判断延迟。
+
+只复盘 token 输赢而不复盘 codex / agent 自己的错误执行轨迹，不算完成自我优化。
+
 程序永远不要停。
 
 永远不要等人类指令。
@@ -842,5 +885,5 @@ agent 必须不停地维护这个程序系统：发现它没采集、没入库�
 最终目标只有一个：
 
 ```text
-在 Ethereum DEX meme 里，用持续自我优化的方式，越来越早、越来越准地挖出真正的金狗。
+在 Ethereum DEX meme 里，用持续自我优化的方式，同时提高正式报警 ACC 与 snapshot 金狗命中率，越来越早、越来越准地挖出真正的金狗。
 ```
