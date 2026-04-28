@@ -13,20 +13,20 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     :root {{
-      --bg: #0a0f14;
-      --bg-soft: #111923;
-      --panel: rgba(13, 19, 26, 0.94);
-      --panel-strong: rgba(17, 26, 36, 0.98);
-      --line: rgba(116, 136, 158, 0.17);
-      --line-strong: rgba(116, 136, 158, 0.28);
+      --bg: #0d131a;
+      --bg-soft: #17212c;
+      --panel: rgba(18, 26, 35, 0.96);
+      --panel-strong: rgba(23, 34, 45, 0.985);
+      --line: rgba(140, 160, 180, 0.22);
+      --line-strong: rgba(140, 160, 180, 0.34);
       --ink: #edf3fa;
-      --muted: #93a2b1;
-      --teal: #86c9c1;
-      --amber: #d5b277;
-      --rose: #f08f98;
-      --ok: #7fd6a2;
-      --warn: #d9bc7d;
-      --danger: #ec8b94;
+      --muted: #a3b1be;
+      --teal: #8ed7ce;
+      --amber: #e4c487;
+      --rose: #f0a0a8;
+      --ok: #89d5d5;
+      --warn: #e4c487;
+      --danger: #ee9aa4;
       --shadow: 0 28px 64px rgba(0,0,0,.34);
       --radius-lg: 28px;
       --radius-md: 18px;
@@ -40,9 +40,9 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
       min-height: 100vh;
       color: var(--ink);
       background:
-        radial-gradient(circle at top left, rgba(134,201,193,0.08), transparent 26%),
-        radial-gradient(circle at 85% 0%, rgba(213,178,119,0.06), transparent 20%),
-        linear-gradient(180deg, #0b1117 0%, #070b10 100%);
+        radial-gradient(circle at top left, rgba(142,215,206,0.10), transparent 24%),
+        radial-gradient(circle at 85% 0%, rgba(228,196,135,0.08), transparent 18%),
+        linear-gradient(180deg, #111922 0%, #0b1016 100%);
       font: 13px/1.55 var(--mono);
     }}
     body::before {{
@@ -66,7 +66,7 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
     }}
     .hero-card, .matrix-card, .detail-card, .status-card {{
       border: 1px solid var(--line);
-      background: linear-gradient(180deg, rgba(13,19,26,.96), rgba(10,15,21,.92));
+      background: linear-gradient(180deg, rgba(20,28,37,.97), rgba(14,20,28,.94));
       box-shadow: var(--shadow);
       border-radius: var(--radius-lg);
       backdrop-filter: blur(20px);
@@ -76,7 +76,7 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
       content: "";
       position: absolute;
       inset: 0;
-      background: linear-gradient(125deg, rgba(134,201,193,.07), transparent 28%, rgba(213,178,119,.03) 72%, transparent 100%);
+      background: linear-gradient(125deg, rgba(142,215,206,.08), transparent 28%, rgba(228,196,135,.04) 72%, transparent 100%);
       pointer-events: none;
     }}
     .hero-top {{ display:flex; justify-content:space-between; gap: 16px; align-items:flex-start; flex-wrap:wrap; }}
@@ -87,7 +87,7 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
     .chip {{
       display: inline-flex; align-items: center; gap: 8px;
       padding: 8px 11px; border-radius: 999px; border: 1px solid var(--line);
-      background: rgba(255,255,255,.025); color: var(--muted); font-size: 11px;
+      background: rgba(255,255,255,.05); color: var(--ink); font-size: 11px;
     }}
     .chip strong {{ color: var(--ink); font-weight: 600; }}
     .layout {{ display:grid; grid-template-columns: minmax(340px, 430px) minmax(0, 1fr); gap: 16px; }}
@@ -99,33 +99,35 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
     .section-pill {{ color: var(--teal); text-transform: uppercase; letter-spacing: .16em; font-size: 10px; }}
     .strategy-grid {{ display:grid; gap: 14px; }}
     .strategy-tile {{
-      border: 1px solid var(--line); border-radius: 20px; background: rgba(255,255,255,.025);
+      border: 1px solid var(--line); border-radius: 20px; background: rgba(255,255,255,.04);
       padding: 18px; cursor: pointer; transition: transform .18s ease, border-color .18s ease, background .18s ease;
       box-shadow: inset 0 1px 0 rgba(255,255,255,.03);
+      color: var(--ink);
+      text-align: left;
     }}
-    .strategy-tile:hover {{ transform: translateY(-2px); border-color: rgba(255,255,255,.25); background: rgba(255,255,255,.045); }}
-    .strategy-tile.active {{ border-color: var(--accent, var(--teal)); background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }}
+    .strategy-tile:hover {{ transform: translateY(-2px); border-color: rgba(255,255,255,.32); background: rgba(255,255,255,.065); }}
+    .strategy-tile.active {{ border-color: var(--accent, var(--teal)); background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.04)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }}
     .tile-top {{ display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }}
     .tile-title {{ font: 700 22px/1 var(--display); letter-spacing: -.03em; }}
     .tile-sub {{ margin-top: 8px; color: var(--muted); font-size: 11px; line-height: 1.6; }}
-    .badge {{ display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:6px 9px; border:1px solid var(--line); font-size:11px; color: var(--muted); }}
-    .badge.ok {{ color: var(--ok); background: rgba(131,240,183,.08); border-color: rgba(131,240,183,.18); }}
-    .badge.warn {{ color: var(--warn); background: rgba(255,210,123,.08); border-color: rgba(255,210,123,.18); }}
-    .badge.danger {{ color: var(--danger); background: rgba(255,143,155,.08); border-color: rgba(255,143,155,.18); }}
+    .badge {{ display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:6px 9px; border:1px solid var(--line); font-size:11px; color: var(--ink); background: rgba(255,255,255,.04); }}
+    .badge.ok {{ color: var(--ok); background: rgba(137,213,213,.12); border-color: rgba(137,213,213,.28); }}
+    .badge.warn {{ color: var(--warn); background: rgba(228,196,135,.13); border-color: rgba(228,196,135,.3); }}
+    .badge.danger {{ color: var(--danger); background: rgba(238,154,164,.13); border-color: rgba(238,154,164,.28); }}
     .tile-metrics {{ display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; margin-top: 14px; }}
-    .mini {{ padding: 10px 11px; border-radius: 14px; background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.05); }}
+    .mini {{ padding: 10px 11px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.07); }}
     .mini small {{ display:block; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .14em; margin-bottom: 8px; }}
     .mini strong {{ display:block; font-size: 14px; color: var(--ink); }}
     .detail-hero {{
       border: 1px solid var(--line);
       border-radius: 24px;
       padding: 20px;
-      background: linear-gradient(160deg, rgba(255,255,255,.04), rgba(255,255,255,.02));
+      background: linear-gradient(160deg, rgba(255,255,255,.06), rgba(255,255,255,.03));
       margin-bottom: 16px;
     }}
     .detail-meta {{ display:flex; flex-wrap:wrap; gap: 10px; margin-top: 12px; }}
     .kpi-grid {{ display:grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 12px; margin: 18px 0; }}
-    .kpi {{ padding: 14px; border-radius: 16px; border:1px solid var(--line); background: rgba(255,255,255,.03); }}
+    .kpi {{ padding: 14px; border-radius: 16px; border:1px solid var(--line); background: rgba(255,255,255,.055); }}
     .kpi small {{ display:block; color: var(--muted); text-transform: uppercase; letter-spacing: .12em; font-size: 10px; margin-bottom: 10px; }}
     .kpi strong {{ display:block; font:700 22px/1 var(--display); letter-spacing:-.03em; }}
     .process-grid {{ display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-bottom: 18px; }}
@@ -135,15 +137,15 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
     .toolbar {{ display:flex; justify-content:space-between; gap: 12px; align-items:center; margin-bottom: 14px; flex-wrap:wrap; }}
     .toolbar .filters {{ display:flex; gap: 8px; flex-wrap: wrap; }}
     .filter-btn {{
-      border:1px solid var(--line); background: rgba(255,255,255,.03); color: var(--muted);
+      border:1px solid var(--line); background: rgba(255,255,255,.05); color: var(--ink);
       border-radius: 999px; padding: 8px 12px; cursor:pointer; font: 12px/1 var(--mono);
     }}
-    .filter-btn.active {{ color: var(--ink); border-color: var(--teal); box-shadow: 0 0 0 1px rgba(120,224,216,.16); }}
-    .table-wrap {{ border:1px solid var(--line); border-radius: 18px; overflow:auto; max-height: 680px; background: rgba(0,0,0,.16); }}
+    .filter-btn.active {{ color: var(--ink); border-color: var(--teal); background: rgba(142,215,206,.08); box-shadow: 0 0 0 1px rgba(142,215,206,.18); }}
+    .table-wrap {{ border:1px solid var(--line); border-radius: 18px; overflow:auto; max-height: 680px; background: rgba(255,255,255,.03); }}
     table {{ width:100%; border-collapse: collapse; min-width: 1320px; }}
     th, td {{ padding: 12px 12px; border-bottom: 1px solid rgba(255,255,255,.06); vertical-align: top; }}
-    th {{ position: sticky; top: 0; z-index: 1; background: rgba(9,13,18,.95); color: var(--muted); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; text-align:left; }}
-    tbody tr:hover {{ background: rgba(255,255,255,.025); }}
+    th {{ position: sticky; top: 0; z-index: 1; background: rgba(17,24,33,.97); color: #c5d0dc; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; text-align:left; }}
+    tbody tr:hover {{ background: rgba(255,255,255,.045); }}
     .token {{ display:grid; gap: 6px; }}
     .token a {{ color: var(--ink); text-decoration: none; font-weight: 600; }}
     .subline {{ color: var(--muted); font-size: 11px; line-height: 1.55; word-break: break-all; }}
@@ -151,7 +153,7 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
     .metric-stack strong {{ color: var(--ink); }}
     .metric-stack span {{ color: var(--muted); font-size: 11px; }}
     .pill-row {{ display:flex; gap: 6px; flex-wrap: wrap; }}
-    .pill {{ padding: 5px 8px; border-radius: 999px; background: rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.07); color: var(--muted); font-size: 10px; }}
+    .pill {{ padding: 5px 8px; border-radius: 999px; background: rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08); color: #c8d3de; font-size: 10px; }}
     .empty {{ display:grid; place-items:center; min-height: 360px; color: var(--muted); text-align:center; padding: 24px; border:1px dashed var(--line); border-radius: 22px; }}
     .empty strong {{ display:block; color: var(--ink); font:700 28px/1.05 var(--display); margin-bottom: 12px; }}
     .flash {{ color: var(--muted); font-size: 11px; }}
