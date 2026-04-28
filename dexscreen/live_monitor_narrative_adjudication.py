@@ -53,6 +53,21 @@ def _is_alert_eligible(row: dict[str, Any]) -> bool:
     return bool(row.get("report_eligible"))
 
 
+def row_is_high_kol_low_tape_formal(row: dict[str, Any]) -> bool:
+    candidate_class = classify_narrative_candidate(row)
+    if candidate_class not in {HARD_PASS_CLASS, BOUNDARY_FORMAL_CLASS}:
+        return False
+    try:
+        kols = int((row or {}).get("kols") or 0)
+    except (TypeError, ValueError):
+        kols = 0
+    try:
+        m5_change_pct = float((row or {}).get("m5_change_pct") or 0.0)
+    except (TypeError, ValueError):
+        m5_change_pct = 0.0
+    return kols >= 3 and m5_change_pct < 30.0
+
+
 def classify_narrative_candidate(row: dict[str, Any]) -> str:
     action = str(row.get("alert_action") or "").strip()
     gate_hits = set(_report_gate_hits(row))
