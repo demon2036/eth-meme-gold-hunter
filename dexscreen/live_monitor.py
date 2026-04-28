@@ -44,6 +44,7 @@ from dexscreen.live_monitor_narrative_adjudication import (
     PROMOTABLE_NEAR_MISS_CLASS,
     REJECT_DECISION,
     VETO_FORMAL_DECISION,
+    apply_pt_06_11_kols_veto,
     classify_narrative_candidate,
     fast_prefetch_decision_for_candidate_class,
     timeout_decision_for_candidate_class,
@@ -990,6 +991,7 @@ class LiveMonitor:
                 decision["adjudicator_result"] = "fast_prefetch_fallback_no_promote"
             if not str(decision.get("decision_reason") or "").strip():
                 decision["decision_reason"] = f"fast_prefetch_{fallback_reason}"
+        decision = apply_pt_06_11_kols_veto(row, decision)
         with self.lock:
             state = self.adjudication_states.get(token)
             if state is None:
