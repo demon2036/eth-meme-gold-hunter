@@ -371,8 +371,8 @@ class ReportState:
     last_error: str = ""
     trigger_snapshot: dict[str, Any] = field(default_factory=dict)
 
-    def as_dict(self) -> dict[str, Any]:
-        return {
+    def as_dict(self, *, include_trigger_snapshot: bool = False) -> dict[str, Any]:
+        payload = {
             "token_address": self.token_address,
             "status": self.status,
             "priority": list(self.priority),
@@ -393,6 +393,42 @@ class ReportState:
             "agent_trade_action": self.agent_trade_action,
             "last_error": self.last_error,
         }
+        if include_trigger_snapshot:
+            payload["trigger_snapshot"] = dict(self.trigger_snapshot)
+        return payload
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "ReportState":
+        def _as_int(value: Any) -> int:
+            try:
+                return int(value or 0)
+            except (TypeError, ValueError):
+                return 0
+
+        return cls(
+            token_address=str(payload.get("token_address") or "").strip().lower(),
+            status=str(payload.get("status") or "idle"),
+            priority=tuple(payload.get("priority") or ()),
+            queue_source=str(payload.get("queue_source") or ""),
+            created_at=_as_int(payload.get("created_at")),
+            updated_at=_as_int(payload.get("updated_at")),
+            queued_at=_as_int(payload.get("queued_at")),
+            started_at=_as_int(payload.get("started_at")),
+            finished_at=_as_int(payload.get("finished_at")),
+            run_id=str(payload.get("run_id") or ""),
+            run_dir=str(payload.get("run_dir") or ""),
+            report_path=str(payload.get("report_path") or ""),
+            report_url=str(payload.get("report_url") or ""),
+            report_excerpt=str(payload.get("report_excerpt") or ""),
+            agent_decision=str(payload.get("agent_decision") or ""),
+            agent_narrative_trigger=str(payload.get("agent_narrative_trigger") or ""),
+            agent_distribution_path=str(payload.get("agent_distribution_path") or ""),
+            agent_trade_action=str(payload.get("agent_trade_action") or ""),
+            last_error=str(payload.get("last_error") or ""),
+            trigger_snapshot=dict(payload.get("trigger_snapshot") or {})
+            if isinstance(payload.get("trigger_snapshot"), dict)
+            else {},
+        )
 
 
 @dataclass
@@ -413,8 +449,8 @@ class AdjudicationState:
     decision_reason: str = ""
     trigger_snapshot: dict[str, Any] = field(default_factory=dict)
 
-    def as_dict(self) -> dict[str, Any]:
-        return {
+    def as_dict(self, *, include_trigger_snapshot: bool = False) -> dict[str, Any]:
+        payload = {
             "token_address": self.token_address,
             "candidate_class": self.candidate_class,
             "status": self.status,
@@ -430,6 +466,37 @@ class AdjudicationState:
             "adjudicator_failure_reason": self.adjudicator_failure_reason,
             "decision_reason": self.decision_reason,
         }
+        if include_trigger_snapshot:
+            payload["trigger_snapshot"] = dict(self.trigger_snapshot)
+        return payload
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "AdjudicationState":
+        def _as_int(value: Any) -> int:
+            try:
+                return int(value or 0)
+            except (TypeError, ValueError):
+                return 0
+
+        return cls(
+            token_address=str(payload.get("token_address") or "").strip().lower(),
+            candidate_class=str(payload.get("candidate_class") or ""),
+            status=str(payload.get("status") or "idle"),
+            priority=tuple(payload.get("priority") or ()),
+            queue_source=str(payload.get("queue_source") or ""),
+            created_at=_as_int(payload.get("created_at")),
+            updated_at=_as_int(payload.get("updated_at")),
+            queued_at=_as_int(payload.get("queued_at")),
+            started_at=_as_int(payload.get("started_at")),
+            finished_at=_as_int(payload.get("finished_at")),
+            decision=str(payload.get("decision") or ""),
+            adjudicator_result=str(payload.get("adjudicator_result") or ""),
+            adjudicator_failure_reason=str(payload.get("adjudicator_failure_reason") or ""),
+            decision_reason=str(payload.get("decision_reason") or ""),
+            trigger_snapshot=dict(payload.get("trigger_snapshot") or {})
+            if isinstance(payload.get("trigger_snapshot"), dict)
+            else {},
+        )
 
 
 class LiveMonitor:
@@ -487,9 +554,68 @@ class LiveMonitor:
         REPORT_ROOT.mkdir(parents=True, exist_ok=True)
         REPORT_MIRROR_ROOT.mkdir(parents=True, exist_ok=True)
         self._write_frontend_assets()
+        self._restore_runtime_state()
 
     def _write_frontend_assets(self) -> None:
         (OUTPUT_ROOT / INDEX_HTML).write_text(render_live_index(api_port=self.port), encoding="utf-8")
+
+    def _restore_runtime_state(self) -> None:
+        if not LIVE_STATE_PATH.is_file():
+            return
+        try:
+            payload = json.loads(LIVE_STATE_PATH.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+        runtime_state = payload.get("runtime_state")
+        if isinstance(runtime_state, dict):
+            report_states = runtime_state.get("report_states")
+            adjudication_states = runtime_state.get("adjudication_states")
+        else:
+            report_states = payload.get("report_states")
+            adjudication_states = payload.get("adjudication_states")
+        with self.lock:
+            self._restore_report_states_locked(report_states)
+            self._restore_adjudication_states_locked(adjudication_states)
+
+    def _restore_report_states_locked(self, raw_states: Any) -> None:
+        if not isinstance(raw_states, dict):
+            return
+        for token, raw_state in raw_states.items():
+            if not isinstance(raw_state, dict):
+                continue
+            state = ReportState.from_dict(raw_state)
+            if not state.token_address:
+                state.token_address = str(token or "").strip().lower()
+            if not state.token_address or state.status not in {"done", "failed"}:
+                continue
+            self.report_states[state.token_address] = state
+
+    def _restore_adjudication_states_locked(self, raw_states: Any) -> None:
+        if not isinstance(raw_states, dict):
+            return
+        for token, raw_state in raw_states.items():
+            if not isinstance(raw_state, dict):
+                continue
+            state = AdjudicationState.from_dict(raw_state)
+            if not state.token_address:
+                state.token_address = str(token or "").strip().lower()
+            if not state.token_address or state.status != "done":
+                continue
+            self.adjudication_states[state.token_address] = state
+
+    def _persist_runtime_state_locked(self) -> dict[str, Any]:
+        return {
+            "report_states": {
+                token: state.as_dict(include_trigger_snapshot=True)
+                for token, state in self.report_states.items()
+                if state.status in {"done", "failed"}
+            },
+            "adjudication_states": {
+                token: state.as_dict(include_trigger_snapshot=True)
+                for token, state in self.adjudication_states.items()
+                if state.status == "done"
+            },
+        }
 
     def start_background(self) -> None:
         for idx in range(self.report_concurrency):
@@ -544,6 +670,7 @@ class LiveMonitor:
             last_scan_duration_sec = self.last_scan_duration_sec
             last_source_timings_sec = self.last_source_timings_sec
             sources = self.latest
+            runtime_state = self._persist_runtime_state_locked()
         snapshot_timings["board_payload"] = round(time.perf_counter() - step_started, 3)
         step_started = time.perf_counter()
         live_gainer_recall = build_live_gainer_recall(board, store=store, current_ts=snapshot_ts)
@@ -573,6 +700,7 @@ class LiveMonitor:
             "last_source_timings_sec": last_source_timings_sec,
             "last_snapshot_duration_sec": self.last_snapshot_duration_sec,
             "queue": queue_counts,
+            "runtime_state": runtime_state,
             "sources": sources,
             "outcomes": outcome_summary,
             "strict_outcomes": strict_outcome_summary,
