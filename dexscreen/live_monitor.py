@@ -496,13 +496,14 @@ class LiveMonitor:
             thread = threading.Thread(target=self._worker_loop, name=f"dexscreen-report-{idx+1}", daemon=True)
             thread.start()
             self.worker_threads.append(thread)
-        adjudication_thread = threading.Thread(
-            target=self._adjudication_worker_loop,
-            name="dexscreen-adjudication-1",
-            daemon=True,
-        )
-        adjudication_thread.start()
-        self.adjudication_threads.append(adjudication_thread)
+        for idx in range(self.report_concurrency):
+            adjudication_thread = threading.Thread(
+                target=self._adjudication_worker_loop,
+                name=f"dexscreen-adjudication-{idx + 1}",
+                daemon=True,
+            )
+            adjudication_thread.start()
+            self.adjudication_threads.append(adjudication_thread)
         self.scan_thread = threading.Thread(target=self._scan_loop, name="dexscreen-scan-loop", daemon=True)
         self.scan_thread.start()
 

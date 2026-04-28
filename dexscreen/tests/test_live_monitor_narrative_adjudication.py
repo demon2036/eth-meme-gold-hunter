@@ -18,13 +18,13 @@ from dexscreen.live_monitor_narrative_adjudication import (
 )
 
 
-def _monitor() -> LiveMonitor:
+def _monitor(*, report_concurrency: int = 1) -> LiveMonitor:
     return LiveMonitor(
         config_path=DEFAULT_CONFIG_PATH,
         host="127.0.0.1",
         port=18082,
         scan_interval_sec=60,
-        report_concurrency=1,
+        report_concurrency=report_concurrency,
         auto_enqueue_limit=10,
     )
 
@@ -124,6 +124,16 @@ def test_monitor_enqueue_adjudication_tracks_queued_state() -> None:
     assert queued is True
     assert state.status == "queued"
     assert state.candidate_class == PROMOTABLE_NEAR_MISS_CLASS
+
+
+def test_monitor_starts_matching_adjudication_worker_count() -> None:
+    monitor = _monitor(report_concurrency=2)
+    monitor._worker_loop = lambda: None  # type: ignore[method-assign]
+    monitor._adjudication_worker_loop = lambda: None  # type: ignore[method-assign]
+    monitor._scan_loop = lambda: None  # type: ignore[method-assign]
+    monitor.start_background()
+
+    assert len(monitor.adjudication_threads) == 2
 
 
 def test_run_adjudication_promotes_near_miss_when_fast_prefetch_returns_enter_small(monkeypatch) -> None:
