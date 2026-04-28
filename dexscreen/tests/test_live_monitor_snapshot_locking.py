@@ -29,7 +29,7 @@ def test_scan_once_writes_snapshot_after_releasing_state_lock(monkeypatch, tmp_p
         lambda timeout=0: {"matches": [], "scanned_at_utc": "2026-04-27T03:00:00Z", "candidate_count": 0},
     )
     monkeypatch.setattr(lm, "poll_movers_once", lambda _config: [])
-    monkeypatch.setattr(lm, "enrich_board_with_alert_outcomes", lambda rows, *, store, current_ts: rows)
+    monkeypatch.setattr(lm, "enrich_board_with_alert_outcomes", lambda rows, *, store, current_ts, **kwargs: rows)
 
     config_path = tmp_path / "config.json"
     config_path.write_text(

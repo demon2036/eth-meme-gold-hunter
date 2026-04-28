@@ -229,7 +229,7 @@ def test_scan_once_uses_source_specific_refresh_intervals(monkeypatch, tmp_path)
         "poll_movers_once",
         lambda _cfg: calls.__setitem__("movers", calls["movers"] + 1) or [],
     )
-    monkeypatch.setattr(lm, "enrich_board_with_alert_outcomes", lambda rows, *, store, current_ts: rows)
+    monkeypatch.setattr(lm, "enrich_board_with_alert_outcomes", lambda rows, *, store, current_ts, **kwargs: rows)
 
     config_path = tmp_path / "config.json"
     config_path.write_text(
@@ -289,7 +289,7 @@ def test_scan_once_does_not_repeat_cached_source_warnings_when_source_is_skipped
     monkeypatch.setattr(lm, "scan_eth_ignition", lambda _args: {"matches": [], "scanned_at_utc": "2026-04-24T12:00:00+00:00", "match_count": 0})
     monkeypatch.setattr(lm, "scan_eth_board_rankings", lambda timeout=0: {"matches": [], "scanned_at_utc": "2026-04-24T12:00:00+00:00", "candidate_count": 0})
     monkeypatch.setattr(lm, "poll_movers_once", lambda _cfg: [])
-    monkeypatch.setattr(lm, "enrich_board_with_alert_outcomes", lambda rows, *, store, current_ts: rows)
+    monkeypatch.setattr(lm, "enrich_board_with_alert_outcomes", lambda rows, *, store, current_ts, **kwargs: rows)
 
     config_path = tmp_path / "config.json"
     config_path.write_text(
@@ -449,7 +449,7 @@ def test_scan_board_rankings_only_once_reuses_cached_non_board_sources(monkeypat
         return [{"token_address": "0xboard"}]
 
     monkeypatch.setattr(lm, "merge_candidate_rows", fake_merge_candidate_rows)
-    monkeypatch.setattr(lm, "enrich_board_with_alert_outcomes", lambda rows, *, store, current_ts: rows)
+    monkeypatch.setattr(lm, "enrich_board_with_alert_outcomes", lambda rows, *, store, current_ts, **kwargs: rows)
 
     monitor = lm.LiveMonitor(
         config_path=config_path,
@@ -480,6 +480,312 @@ def test_scan_board_rankings_only_once_reuses_cached_non_board_sources(monkeypat
     assert monitor.last_source_timings_sec["promo"] == 0.0
     assert monitor.last_source_timings_sec["ignition"] == 0.0
     assert monitor.last_source_timings_sec["movers"] == 0.0
+
+def test_scan_once_shadow_mode_uses_upstream_sources_without_direct_fetches(monkeypatch, tmp_path) -> None:
+    import dexscreen.live_monitor as lm
+
+    output_root = tmp_path / "output"
+    monkeypatch.setattr(lm, "OUTPUT_ROOT", output_root)
+    monkeypatch.setattr(lm, "PROMO_JSON", output_root / "eth_promo_live.json")
+    monkeypatch.setattr(lm, "PROMO_HTML", output_root / "eth_promo_live.html")
+    monkeypatch.setattr(lm, "IGNITION_JSON", output_root / "eth_ignition_live.json")
+    monkeypatch.setattr(lm, "MOVERS_JSON", output_root / "movers_live.json")
+    monkeypatch.setattr(lm, "LIVE_STATE_PATH", output_root / "live_state.json")
+    monkeypatch.setattr(lm, "REPORT_ROOT", tmp_path / "runs")
+    monkeypatch.setattr(lm, "REPORT_MIRROR_ROOT", output_root / "reports")
+    monkeypatch.setenv("DEXSCREEN_UPSTREAM_LIVE_API_URL", "http://127.0.0.1:18083/api/live")
+
+    def fail_direct_fetch(*args, **kwargs):
+        raise AssertionError("shadow mode should not fetch dex sources directly")
+
+    monkeypatch.setattr(lm, "scan_eth_promos", fail_direct_fetch)
+    monkeypatch.setattr(lm, "scan_eth_ignition", fail_direct_fetch)
+    monkeypatch.setattr(lm, "scan_eth_board_rankings", fail_direct_fetch)
+    monkeypatch.setattr(lm, "poll_movers_once", fail_direct_fetch)
+
+    upstream_payload = {
+        "sources": {
+            "promo": {
+                "matches": [{"token_address": PROMO_TOKEN, "pair": "0xpair-promo", "symbol": "PROMO"}],
+                "scanned_at_utc": "2026-04-28T12:00:00+00:00",
+                "match_count": 1,
+            },
+            "ignition": {
+                "matches": [
+                    {
+                        "token": IGNITION_TOKEN,
+                        "pair": "0xpair-fire",
+                        "symbol": "FIRE",
+                        "report_eligible": True,
+                        "report_gate_source": "dex_ignition",
+                        "report_gate": {"price_change_m5_gt": 15.0},
+                    }
+                ],
+                "scanned_at_utc": "2026-04-28T12:00:01+00:00",
+                "match_count": 1,
+            },
+            "board_rankings": {
+                "matches": [
+                    {
+                        "token": "0xrank",
+                        "pair": "0xpair-rank",
+                        "symbol": "RANK",
+                        "timeframe": "m5",
+                        "report_gate_source": "dex_rank_m5",
+                    }
+                ],
+                "scanned_at_utc": "2026-04-28T12:00:02+00:00",
+                "candidate_count": 1,
+            },
+            "movers": {
+                "movers": [{"token_address": "0xmover", "pool_address": "0xpair-mover", "symbol": "MOVE", "one_minute_diff_pct": 42.0}],
+                "generated_at": 1_714_305_600,
+                "count": 1,
+            },
+        }
+    }
+
+    monkeypatch.setattr(lm, "fetch_json", lambda session, url: upstream_payload)
+    captured = {}
+
+    def fake_merge_candidate_rows(*, promo, ignition, movers, board_rankings):
+        captured["promo"] = promo
+        captured["ignition"] = ignition
+        captured["movers"] = movers
+        captured["board_rankings"] = board_rankings
+        return [{"token_address": "0xmerged", "symbol": "MERGED"}]
+
+    monkeypatch.setattr(lm, "merge_candidate_rows", fake_merge_candidate_rows)
+    monkeypatch.setattr(
+        lm,
+        "enrich_board_with_alert_outcomes",
+        lambda rows, *, store, current_ts, adjudication_states=None, adjudication_scheduler=None: rows,
+    )
+
+    config_path = tmp_path / "config.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "rpc_url": "https://eth.drpc.org",
+                "db_path": str(tmp_path / "dexscreen.db"),
+                "jsonl_path": str(tmp_path / "alerts.jsonl"),
+                "movers_output_path": str(tmp_path / "movers.json"),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    monitor = lm.LiveMonitor(
+        config_path=config_path,
+        host="127.0.0.1",
+        port=18081,
+        scan_interval_sec=40,
+        report_concurrency=1,
+        auto_enqueue_limit=10,
+    )
+    monitor.snapshot = lambda: {}
+
+    monitor._scan_once()
+
+    assert captured["promo"]["matches"][0]["token_address"] == PROMO_TOKEN
+    assert captured["ignition"]["matches"][0]["token"] == IGNITION_TOKEN
+    assert captured["board_rankings"]["matches"][0]["token"] == "0xrank"
+    assert captured["movers"]["movers"][0]["token_address"] == "0xmover"
+    assert monitor.latest["promo"]["matches"][0]["token_address"] == PROMO_TOKEN
+    assert monitor.runtime_status == "ok"
+    assert monitor.last_error == ""
+    assert monitor.last_source_timings_sec["shadow_upstream_fetch"] >= 0.0
+
+
+def test_scan_once_shadow_mode_rebuilds_sources_from_board_and_strips_upstream_local_fields(monkeypatch, tmp_path) -> None:
+    import dexscreen.live_monitor as lm
+
+    output_root = tmp_path / "output"
+    monkeypatch.setattr(lm, "OUTPUT_ROOT", output_root)
+    monkeypatch.setattr(lm, "PROMO_JSON", output_root / "eth_promo_live.json")
+    monkeypatch.setattr(lm, "PROMO_HTML", output_root / "eth_promo_live.html")
+    monkeypatch.setattr(lm, "IGNITION_JSON", output_root / "eth_ignition_live.json")
+    monkeypatch.setattr(lm, "MOVERS_JSON", output_root / "movers_live.json")
+    monkeypatch.setattr(lm, "LIVE_STATE_PATH", output_root / "live_state.json")
+    monkeypatch.setattr(lm, "REPORT_ROOT", tmp_path / "runs")
+    monkeypatch.setattr(lm, "REPORT_MIRROR_ROOT", output_root / "reports")
+    monkeypatch.setenv("DEXSCREEN_UPSTREAM_LIVE_API_URL", "http://127.0.0.1:18083/api/live")
+
+    def fail_direct_fetch(*args, **kwargs):
+        raise AssertionError("shadow mode should not fetch dex sources directly")
+
+    monkeypatch.setattr(lm, "scan_eth_promos", fail_direct_fetch)
+    monkeypatch.setattr(lm, "scan_eth_ignition", fail_direct_fetch)
+    monkeypatch.setattr(lm, "scan_eth_board_rankings", fail_direct_fetch)
+    monkeypatch.setattr(lm, "poll_movers_once", fail_direct_fetch)
+
+    upstream_payload = {
+        "board": [
+            {
+                "token_address": IGNITION_TOKEN,
+                "pair_address": "0xpair-board",
+                "candidate_class": "promotable_near_miss",
+                "decision_path": "near_miss->narrative_reject",
+                "adjudicator_result": "fast_prefetch_no_promote",
+                "strategy_branch": "mainline/quant-baseline",
+                "strategy_experiment_id": "baseline.quant",
+                "adjudicator_mode": "boundary_only",
+                "report": {"status": "done"},
+                "source_rows": {
+                    "ignition": {
+                        "token": IGNITION_TOKEN,
+                        "pair": "0xpair-board",
+                        "symbol": "BOARD",
+                        "report_eligible": True,
+                        "report_gate_source": "dex_ignition",
+                        "report_gate": {"price_change_m5_gt": 15.0},
+                        "candidate_class": "promotable_near_miss",
+                        "decision_path": "near_miss->narrative_reject",
+                        "adjudicator_result": "fast_prefetch_no_promote",
+                        "strategy_branch": "mainline/quant-baseline",
+                        "report": {"status": "done"},
+                    }
+                },
+            }
+        ]
+    }
+
+    monkeypatch.setattr(lm, "fetch_json", lambda session, url: upstream_payload)
+    captured = {}
+
+    def fake_merge_candidate_rows(*, promo, ignition, movers, board_rankings):
+        captured["promo"] = promo
+        captured["ignition"] = ignition
+        captured["movers"] = movers
+        captured["board_rankings"] = board_rankings
+        return [{"token_address": "0xmerged", "symbol": "MERGED"}]
+
+    monkeypatch.setattr(lm, "merge_candidate_rows", fake_merge_candidate_rows)
+    monkeypatch.setattr(
+        lm,
+        "enrich_board_with_alert_outcomes",
+        lambda rows, *, store, current_ts, adjudication_states=None, adjudication_scheduler=None: rows,
+    )
+
+    config_path = tmp_path / "config.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "rpc_url": "https://eth.drpc.org",
+                "db_path": str(tmp_path / "dexscreen.db"),
+                "jsonl_path": str(tmp_path / "alerts.jsonl"),
+                "movers_output_path": str(tmp_path / "movers.json"),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    monitor = lm.LiveMonitor(
+        config_path=config_path,
+        host="127.0.0.1",
+        port=18081,
+        scan_interval_sec=40,
+        report_concurrency=1,
+        auto_enqueue_limit=10,
+    )
+    monitor.snapshot = lambda: {}
+
+    monitor._scan_once()
+
+    rebuilt_row = captured["ignition"]["matches"][0]
+    assert rebuilt_row["token"] == IGNITION_TOKEN
+    assert "report" not in rebuilt_row
+    assert "candidate_class" not in rebuilt_row
+    assert "decision_path" not in rebuilt_row
+    assert "adjudicator_result" not in rebuilt_row
+    assert "strategy_branch" not in rebuilt_row
+    assert monitor.latest["ignition"]["matches"][0]["token"] == IGNITION_TOKEN
+
+
+def test_scan_board_rankings_only_once_shadow_mode_uses_upstream_payload(monkeypatch, tmp_path) -> None:
+    import dexscreen.live_monitor as lm
+
+    output_root = tmp_path / "output"
+    monkeypatch.setattr(lm, "OUTPUT_ROOT", output_root)
+    monkeypatch.setattr(lm, "PROMO_JSON", output_root / "eth_promo_live.json")
+    monkeypatch.setattr(lm, "PROMO_HTML", output_root / "eth_promo_live.html")
+    monkeypatch.setattr(lm, "IGNITION_JSON", output_root / "eth_ignition_live.json")
+    monkeypatch.setattr(lm, "MOVERS_JSON", output_root / "movers_live.json")
+    monkeypatch.setattr(lm, "LIVE_STATE_PATH", output_root / "live_state.json")
+    monkeypatch.setattr(lm, "REPORT_ROOT", tmp_path / "runs")
+    monkeypatch.setattr(lm, "REPORT_MIRROR_ROOT", output_root / "reports")
+    monkeypatch.setenv("DEXSCREEN_UPSTREAM_LIVE_API_URL", "http://127.0.0.1:18083/api/live")
+
+    def fail_direct_fetch(*args, **kwargs):
+        raise AssertionError("shadow mode should not fetch dex sources directly")
+
+    monkeypatch.setattr(lm, "scan_eth_promos", fail_direct_fetch)
+    monkeypatch.setattr(lm, "scan_eth_ignition", fail_direct_fetch)
+    monkeypatch.setattr(lm, "scan_eth_board_rankings", fail_direct_fetch)
+    monkeypatch.setattr(lm, "poll_movers_once", fail_direct_fetch)
+
+    upstream_payload = {
+        "sources": {
+            "promo": {"matches": [{"token_address": PROMO_TOKEN}], "scanned_at_utc": "promo", "match_count": 1},
+            "ignition": {"matches": [{"token": IGNITION_TOKEN}], "scanned_at_utc": "ignition", "match_count": 1},
+            "board_rankings": {
+                "matches": [{"token": "0xboard", "pair": "0xpair-board", "symbol": "BOARD", "report_gate_source": "dex_rank_m5"}],
+                "scanned_at_utc": "board",
+                "candidate_count": 1,
+            },
+            "movers": {"movers": [{"token_address": "0xmover", "pool_address": "0xpair-mover"}], "generated_at": 999, "count": 1},
+        }
+    }
+
+    monkeypatch.setattr(lm, "fetch_json", lambda session, url: upstream_payload)
+    captured = {}
+
+    def fake_merge_candidate_rows(*, promo, ignition, movers, board_rankings):
+        captured["promo"] = promo
+        captured["ignition"] = ignition
+        captured["movers"] = movers
+        captured["board_rankings"] = board_rankings
+        return [{"token_address": "0xboard", "symbol": "BOARD"}]
+
+    monkeypatch.setattr(lm, "merge_candidate_rows", fake_merge_candidate_rows)
+    monkeypatch.setattr(
+        lm,
+        "enrich_board_with_alert_outcomes",
+        lambda rows, *, store, current_ts, adjudication_states=None, adjudication_scheduler=None: rows,
+    )
+
+    config_path = tmp_path / "config.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "rpc_url": "https://eth.drpc.org",
+                "db_path": str(tmp_path / "dexscreen.db"),
+                "jsonl_path": str(tmp_path / "alerts.jsonl"),
+                "movers_output_path": str(tmp_path / "movers.json"),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    monitor = lm.LiveMonitor(
+        config_path=config_path,
+        host="127.0.0.1",
+        port=18081,
+        scan_interval_sec=40,
+        report_concurrency=1,
+        auto_enqueue_limit=10,
+    )
+    monitor.snapshot = lambda: {}
+
+    monitor._scan_board_rankings_only_once()
+
+    assert captured["promo"]["matches"][0]["token_address"] == PROMO_TOKEN
+    assert captured["ignition"]["matches"][0]["token"] == IGNITION_TOKEN
+    assert captured["board_rankings"]["matches"][0]["token"] == "0xboard"
+    assert captured["movers"]["movers"][0]["token_address"] == "0xmover"
+    assert monitor.runtime_status == "ok"
+    assert monitor.last_source_timings_sec["shadow_upstream_fetch"] >= 0.0
+
 
 def test_auto_enqueue_only_queues_report_eligible_ignition_rows() -> None:
     monitor = _monitor_for_queue_tests()
