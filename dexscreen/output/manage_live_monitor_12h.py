@@ -21,6 +21,7 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 18083
 DEFAULT_SCAN_INTERVAL_SEC = 40
 DEFAULT_REPORT_CONCURRENCY = 2
+DEFAULT_ADJUDICATION_CONCURRENCY = 1
 DEFAULT_AUTO_ENQUEUE_LIMIT = 12
 
 
@@ -78,6 +79,7 @@ def _command(
     port: int,
     scan_interval_sec: int,
     report_concurrency: int,
+    adjudication_concurrency: int,
     auto_enqueue_limit: int,
 ) -> list[str]:
     return [
@@ -94,6 +96,8 @@ def _command(
         str(int(scan_interval_sec)),
         "--report-concurrency",
         str(int(report_concurrency)),
+        "--adjudication-concurrency",
+        str(int(adjudication_concurrency)),
         "--auto-enqueue-limit",
         str(int(auto_enqueue_limit)),
     ]
@@ -127,6 +131,7 @@ def start_monitor(
     port: int = DEFAULT_PORT,
     scan_interval_sec: int = DEFAULT_SCAN_INTERVAL_SEC,
     report_concurrency: int = DEFAULT_REPORT_CONCURRENCY,
+    adjudication_concurrency: int = DEFAULT_ADJUDICATION_CONCURRENCY,
     auto_enqueue_limit: int = DEFAULT_AUTO_ENQUEUE_LIMIT,
     board_fast_refresh_interval_sec: int | None = None,
     wait_timeout_sec: float = 15.0,
@@ -142,6 +147,7 @@ def start_monitor(
         port=port,
         scan_interval_sec=scan_interval_sec,
         report_concurrency=report_concurrency,
+        adjudication_concurrency=adjudication_concurrency,
         auto_enqueue_limit=auto_enqueue_limit,
     )
     env = _launch_env(board_fast_refresh_interval_sec=board_fast_refresh_interval_sec)
@@ -219,6 +225,7 @@ def build_parser() -> argparse.ArgumentParser:
         sub.add_argument("--port", type=int, default=DEFAULT_PORT)
         sub.add_argument("--scan-interval-sec", type=int, default=DEFAULT_SCAN_INTERVAL_SEC)
         sub.add_argument("--report-concurrency", type=int, default=DEFAULT_REPORT_CONCURRENCY)
+        sub.add_argument("--adjudication-concurrency", type=int, default=DEFAULT_ADJUDICATION_CONCURRENCY)
         sub.add_argument("--auto-enqueue-limit", type=int, default=DEFAULT_AUTO_ENQUEUE_LIMIT)
         sub.add_argument("--board-fast-refresh-interval-sec", type=int)
         sub.add_argument("--wait-timeout-sec", type=float, default=15.0)
@@ -248,6 +255,7 @@ def main() -> None:
         port=args.port,
         scan_interval_sec=args.scan_interval_sec,
         report_concurrency=args.report_concurrency,
+        adjudication_concurrency=args.adjudication_concurrency,
         auto_enqueue_limit=args.auto_enqueue_limit,
         board_fast_refresh_interval_sec=args.board_fast_refresh_interval_sec,
         wait_timeout_sec=args.wait_timeout_sec,

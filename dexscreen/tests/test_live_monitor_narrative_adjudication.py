@@ -303,3 +303,36 @@ def test_promotable_near_miss_only_formalizes_after_promote(tmp_path) -> None:
     )
     enrich_board_with_alert_outcomes([row], store=store, current_ts=1301, adjudication_states={"0xpromotenearmiss": promote_state})
     assert store.get_latest_alert_for_token(token_address="0xpromotenearmiss", detector="ENTER_100") is not None
+
+
+def test_start_background_spawns_configured_adjudication_worker_count(monkeypatch) -> None:
+    monitor = LiveMonitor(
+        config_path=DEFAULT_CONFIG_PATH,
+        host="127.0.0.1",
+        port=18082,
+        scan_interval_sec=60,
+        report_concurrency=1,
+        adjudication_concurrency=3,
+        auto_enqueue_limit=10,
+    )
+
+    started: list[str] = []
+
+    class FakeThread:
+        def __init__(self, *, target, name, daemon):
+            self.target = target
+            self.name = name
+            self.daemon = daemon
+
+        def start(self):
+            started.append(self.name)
+
+    monkeypatch.setattr(lm.threading, "Thread", FakeThread)
+
+    monitor.start_background()
+
+    assert [name for name in started if name.startswith("dexscreen-adjudication-")] == [
+        "dexscreen-adjudication-1",
+        "dexscreen-adjudication-2",
+        "dexscreen-adjudication-3",
+    ]

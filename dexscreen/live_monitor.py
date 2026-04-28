@@ -78,6 +78,7 @@ REPORT_ROOT = Path(os.environ.get("DEXSCREEN_REPORT_ROOT", "/home/john/eth/data/
 DEFAULT_CONFIG_PATH = PACKAGE_ROOT / "config.example.json"
 DEFAULT_SCAN_INTERVAL_SEC = 20
 DEFAULT_REPORT_CONCURRENCY = 5
+DEFAULT_ADJUDICATION_CONCURRENCY = max(1, int(os.environ.get("DEXSCREEN_ADJUDICATION_CONCURRENCY", "1")))
 DEFAULT_AUTO_ENQUEUE_LIMIT = 24
 DEFAULT_REPORT_TIMEOUT_SEC = int(os.environ.get("DEXSCREEN_REPORT_TIMEOUT_SEC", "720"))
 DEFAULT_REPORT_MODEL_PROVIDER = os.environ.get("DEXSCREEN_REPORT_MODEL_PROVIDER", "crs")
@@ -441,13 +442,15 @@ class LiveMonitor:
         port: int,
         scan_interval_sec: int,
         report_concurrency: int,
-        auto_enqueue_limit: int,
+        adjudication_concurrency: int = DEFAULT_ADJUDICATION_CONCURRENCY,
+        auto_enqueue_limit: int = DEFAULT_AUTO_ENQUEUE_LIMIT,
     ) -> None:
         self.config_path = Path(config_path)
         self.host = host
         self.port = int(port)
         self.scan_interval_sec = max(15, int(scan_interval_sec))
         self.report_concurrency = max(1, min(int(report_concurrency), DEFAULT_REPORT_CONCURRENCY))
+        self.adjudication_concurrency = max(1, min(int(adjudication_concurrency), 8))
         self.auto_enqueue_limit = max(1, int(auto_enqueue_limit))
         self.stop_event = threading.Event()
         self.lock = threading.RLock()
@@ -496,13 +499,14 @@ class LiveMonitor:
             thread = threading.Thread(target=self._worker_loop, name=f"dexscreen-report-{idx+1}", daemon=True)
             thread.start()
             self.worker_threads.append(thread)
-        adjudication_thread = threading.Thread(
-            target=self._adjudication_worker_loop,
-            name="dexscreen-adjudication-1",
-            daemon=True,
-        )
-        adjudication_thread.start()
-        self.adjudication_threads.append(adjudication_thread)
+        for idx in range(self.adjudication_concurrency):
+            adjudication_thread = threading.Thread(
+                target=self._adjudication_worker_loop,
+                name=f"dexscreen-adjudication-{idx+1}",
+                daemon=True,
+            )
+            adjudication_thread.start()
+            self.adjudication_threads.append(adjudication_thread)
         self.scan_thread = threading.Thread(target=self._scan_loop, name="dexscreen-scan-loop", daemon=True)
         self.scan_thread.start()
 
@@ -4848,6 +4852,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--port", type=int, default=18081)
     parser.add_argument("--scan-interval-sec", type=int, default=DEFAULT_SCAN_INTERVAL_SEC)
     parser.add_argument("--report-concurrency", type=int, default=DEFAULT_REPORT_CONCURRENCY)
+    parser.add_argument("--adjudication-concurrency", type=int, default=DEFAULT_ADJUDICATION_CONCURRENCY)
     parser.add_argument("--auto-enqueue-limit", type=int, default=DEFAULT_AUTO_ENQUEUE_LIMIT)
     return parser
 
@@ -4860,6 +4865,7 @@ def main() -> None:
         port=args.port,
         scan_interval_sec=args.scan_interval_sec,
         report_concurrency=args.report_concurrency,
+        adjudication_concurrency=args.adjudication_concurrency,
         auto_enqueue_limit=args.auto_enqueue_limit,
     )
     monitor.start_background()

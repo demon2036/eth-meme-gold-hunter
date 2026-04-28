@@ -47,6 +47,7 @@ def test_start_monitor_launches_detached_process_with_project_pythonpath(tmp_pat
         port=18089,
         scan_interval_sec=40,
         report_concurrency=2,
+        adjudication_concurrency=3,
         auto_enqueue_limit=12,
         board_fast_refresh_interval_sec=10,
         wait_timeout_sec=1.0,
@@ -67,6 +68,8 @@ def test_start_monitor_launches_detached_process_with_project_pythonpath(tmp_pat
         "40",
         "--report-concurrency",
         "2",
+        "--adjudication-concurrency",
+        "3",
         "--auto-enqueue-limit",
         "12",
     ]
