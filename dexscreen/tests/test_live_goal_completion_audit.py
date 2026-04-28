@@ -202,6 +202,61 @@ def test_load_strict_outcomes_by_gate_groups_alerts_by_follow_up_logic_and_gate_
     assert grouped["dex_ignition_precision"]["hit_alerts"] == 0
 
 
+def test_load_strict_outcomes_by_trigger_time_bucket_groups_formals_by_pt_bucket(tmp_path) -> None:
+    audit = load_audit_module()
+    db_path = tmp_path / "dexscreen.db"
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        "CREATE TABLE alerts(detector TEXT, pool_address TEXT, token_address TEXT, trigger_ts INTEGER, market_cap_usd REAL, payload_json TEXT)"
+    )
+    conn.execute(
+        "CREATE TABLE alert_outcomes("
+        "detector TEXT, pool_address TEXT, trigger_ts INTEGER, "
+        "status TEXT, success INTEGER, peak_market_cap_usd REAL, gain_pct REAL, holder_count INTEGER, gold_dog_success INTEGER, gold_dog_status TEXT, "
+        "status_6h TEXT, success_6h INTEGER, peak_market_cap_usd_6h REAL, gain_pct_6h REAL, gold_dog_success_6h INTEGER, gold_dog_status_6h TEXT)"
+    )
+    conn.executemany(
+        "INSERT INTO alerts VALUES (?, ?, ?, ?, ?, ?)",
+        [
+            ("ENTER_100", "0xpool-00", "0x00", 1767259800, 18_000.0, json.dumps({"symbol": "NIGHT"})),
+            ("ENTER_100", "0xpool-06", "0x06", 1767281400, 24_000.0, json.dumps({"symbol": "MORNING"})),
+            ("ENTER_100", "0xpool-06-pending", "0x06p", 1767281460, 26_000.0, json.dumps({"symbol": "MORNINGP"})),
+            ("ENTER_100", "0xpool-12", "0x12", 1767303000, 42_000.0, json.dumps({"symbol": "AFTERNOON"})),
+            ("ENTER_100", "0xpool-18", "0x18", 1767324600, 65_000.0, json.dumps({"symbol": "EVENING"})),
+        ],
+    )
+    conn.executemany(
+        "INSERT INTO alert_outcomes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            ("ENTER_100", "0xpool-00", 1767259800, "hit_100", 1, 48_000.0, 166.0, 140, 1, "gold", "hit_100", 1, 48_000.0, 166.0, 1, "gold"),
+            ("ENTER_100", "0xpool-06", 1767281400, "miss_100", 0, 26_000.0, 8.0, 120, 0, "miss", "miss_100", 0, 26_000.0, 8.0, 0, "miss"),
+            ("ENTER_100", "0xpool-06-pending", 1767281460, "pending_1h", 0, 27_000.0, 3.0, 110, 0, "pending_1h", "pending_6h", 0, 27_000.0, 3.0, 0, "pending_6h"),
+            ("ENTER_100", "0xpool-12", 1767303000, "hit_100", 1, 61_000.0, 45.0, 160, 0, "miss", "hit_100", 1, 61_000.0, 45.0, 0, "miss"),
+            ("ENTER_100", "0xpool-18", 1767324600, "miss_100", 0, 69_000.0, 6.0, 200, 0, "miss", "miss_100", 0, 69_000.0, 6.0, 0, "miss"),
+        ],
+    )
+    conn.commit()
+    conn.close()
+
+    grouped = audit.load_strict_outcomes_by_trigger_time_bucket(db_path=db_path)
+
+    assert grouped["00-05"]["total_alerts"] == 1
+    assert grouped["00-05"]["completed_alerts"] == 1
+    assert grouped["00-05"]["gold_dog_hit_alerts"] == 1
+
+    assert grouped["06-11"]["total_alerts"] == 2
+    assert grouped["06-11"]["completed_alerts"] == 1
+    assert grouped["06-11"]["gold_dog_hit_alerts"] == 0
+
+    assert grouped["12-17"]["total_alerts"] == 1
+    assert grouped["12-17"]["completed_alerts"] == 1
+    assert grouped["12-17"]["hit_alerts"] == 1
+
+    assert grouped["18-23"]["total_alerts"] == 1
+    assert grouped["18-23"]["completed_alerts"] == 1
+    assert grouped["18-23"]["hit_alerts"] == 0
+
+
 def test_load_gold_hunter_refresher_status_reports_pid_and_latest_candidate_timestamp(tmp_path, monkeypatch) -> None:
     audit = load_audit_module()
     pid_path = tmp_path / "gold_hunter_refresher_12h.pid"

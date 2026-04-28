@@ -7,6 +7,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from dexscreen.live_monitor import (
     _classify_live_gainer_recall_still_open_entry,
@@ -26,6 +27,7 @@ OUTPUT = ROOT / 'live_goal_completion_audit.json'
 LIVE_STATE_PATH = ROOT / 'live_state.json'
 OBSERVER_PATH = ROOT / 'live_coverage_observer_12h.jsonl'
 DB_PATH = ROOT / 'dexscreen.db'
+PACIFIC_TZ = ZoneInfo("America/Los_Angeles")
 
 
 def load_live_api():
@@ -216,6 +218,23 @@ def strict_gate_label(payload: dict[str, Any] | None) -> str:
     return "unknown"
 
 
+def _strict_outcome_is_completed(status: Any) -> bool:
+    text = str(status or "").strip().lower()
+    return bool(text) and not text.startswith("pending")
+
+
+def _strict_trigger_time_bucket(trigger_ts: Any) -> str:
+    ts = int(trigger_ts or 0)
+    hour = datetime.fromtimestamp(ts, timezone.utc).astimezone(PACIFIC_TZ).hour
+    if 0 <= hour <= 5:
+        return "00-05"
+    if 6 <= hour <= 11:
+        return "06-11"
+    if 12 <= hour <= 17:
+        return "12-17"
+    return "18-23"
+
+
 
 def refresh_snapshot_replay_annotations(
     *,
@@ -264,8 +283,8 @@ def load_strict_outcomes_by_gate(*, db_path=DB_PATH):
     rows = conn.execute(
         """
         SELECT a.payload_json,
-               o.success, o.gold_dog_success,
-               o.success_6h, o.gold_dog_success_6h
+               o.status, o.success, o.gold_dog_success,
+               o.status_6h, o.success_6h, o.gold_dog_success_6h
         FROM alerts a
         LEFT JOIN alert_outcomes o ON o.detector=a.detector AND o.pool_address=a.pool_address AND o.trigger_ts=a.trigger_ts
         WHERE a.detector='ENTER_100'
@@ -289,18 +308,73 @@ def load_strict_outcomes_by_gate(*, db_path=DB_PATH):
             },
         )
         stats["total_alerts"] += 1
-        if row["success"] is not None:
+        if _strict_outcome_is_completed(row["status"]):
             stats["completed_alerts"] += 1
             if bool(row["success"]):
                 stats["hit_alerts"] += 1
             if bool(row["gold_dog_success"]):
                 stats["gold_dog_hit_alerts"] += 1
-        if row["success_6h"] is not None:
+        if _strict_outcome_is_completed(row["status_6h"]):
             stats["completed_6h_alerts"] += 1
             if bool(row["success_6h"]):
                 stats["hit_6h_alerts"] += 1
             if bool(row["gold_dog_success_6h"]):
                 stats["gold_dog_hit_6h_alerts"] += 1
+    return grouped
+
+
+def load_strict_outcomes_by_trigger_time_bucket(*, db_path=DB_PATH):
+    db_path = Path(db_path)
+    if not db_path.exists():
+        return {}
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    rows = conn.execute(
+        """
+        SELECT a.trigger_ts,
+               o.status, o.success, o.gold_dog_success,
+               o.status_6h, o.success_6h, o.gold_dog_success_6h
+        FROM alerts a
+        LEFT JOIN alert_outcomes o ON o.detector=a.detector AND o.pool_address=a.pool_address AND o.trigger_ts=a.trigger_ts
+        WHERE a.detector='ENTER_100'
+        """
+    ).fetchall()
+    conn.close()
+    grouped: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        label = _strict_trigger_time_bucket(row["trigger_ts"])
+        stats = grouped.setdefault(
+            label,
+            {
+                "total_alerts": 0,
+                "completed_alerts": 0,
+                "hit_alerts": 0,
+                "gold_dog_hit_alerts": 0,
+                "completed_6h_alerts": 0,
+                "hit_6h_alerts": 0,
+                "gold_dog_hit_6h_alerts": 0,
+            },
+        )
+        stats["total_alerts"] += 1
+        if _strict_outcome_is_completed(row["status"]):
+            stats["completed_alerts"] += 1
+            if bool(row["success"]):
+                stats["hit_alerts"] += 1
+            if bool(row["gold_dog_success"]):
+                stats["gold_dog_hit_alerts"] += 1
+        if _strict_outcome_is_completed(row["status_6h"]):
+            stats["completed_6h_alerts"] += 1
+            if bool(row["success_6h"]):
+                stats["hit_6h_alerts"] += 1
+            if bool(row["gold_dog_success_6h"]):
+                stats["gold_dog_hit_6h_alerts"] += 1
+    for stats in grouped.values():
+        completed = int(stats["completed_alerts"] or 0)
+        completed_6h = int(stats["completed_6h_alerts"] or 0)
+        stats["hit_rate_pct"] = round(100.0 * int(stats["hit_alerts"] or 0) / completed, 2) if completed else 0.0
+        stats["gold_dog_hit_rate_pct"] = round(100.0 * int(stats["gold_dog_hit_alerts"] or 0) / completed, 2) if completed else 0.0
+        stats["hit_6h_rate_pct"] = round(100.0 * int(stats["hit_6h_alerts"] or 0) / completed_6h, 2) if completed_6h else 0.0
+        stats["gold_dog_hit_6h_rate_pct"] = round(100.0 * int(stats["gold_dog_hit_6h_alerts"] or 0) / completed_6h, 2) if completed_6h else 0.0
     return grouped
 
 
@@ -918,6 +992,7 @@ def main():
     gold_hunter_refresher = load_gold_hunter_refresher_status()
     strict_recent_alerts = load_strict_recent_alerts()
     strict_outcomes_by_gate = load_strict_outcomes_by_gate()
+    strict_outcomes_by_trigger_time_bucket = load_strict_outcomes_by_trigger_time_bucket()
     monitor_pid = read_live_pid(ROOT / 'live_monitor_12h.pid', 'dexscreen.live_monitor')
     observer_pid = read_live_pid(ROOT / 'live_coverage_observer_12h.pid', 'live_coverage_observer_12h.py')
     refresher_pid_path = ROOT / 'live_goal_audit_refresher_12h.pid'
@@ -1004,6 +1079,7 @@ def main():
         },
         'strict_outcomes': strict,
         'strict_outcomes_by_gate': strict_outcomes_by_gate,
+        'strict_outcomes_by_trigger_time_bucket': strict_outcomes_by_trigger_time_bucket,
         'strict_recent_alerts': strict_recent_alerts,
         'snapshot_replay_annotation': snapshot_replay_annotation,
         'forward_gold_distinct_tokens': forward_gold_tokens,
