@@ -54,11 +54,11 @@ Expected: PASS with provenance fields visible in persisted payloads and audit su
 - Modify: `/home/john/eth/dexscreen/live_monitor.py`
 - Test: `/home/john/eth/dexscreen/tests/test_live_monitor_narrative_adjudication.py`
 
-- [ ] **Step 1: Write failing tests** for candidate classification (`hard_pass`, `boundary_formal`, `promotable_near_miss`, `hard_reject`), async adjudication-state storage, and timeout-safe default outcomes.
-- [ ] **Step 2: Run the targeted tests and confirm they fail** because no lightweight adjudication module or candidate classifier exists yet.
-- [ ] **Step 3: Create `live_monitor_narrative_adjudication.py`** with focused helpers for candidate classification, structured decision parsing, adjudication state objects, and timeout/failure enumerations.
-- [ ] **Step 4: Add an adjudication queue + worker path to `live_monitor.py`** that uses a lightweight structured decision flow and never blocks `_scan_loop()` / `_finish_scan_cycle()`.
-- [ ] **Step 5: Reuse `prefetch_x_ca_evidence(...)` as the evidence seed** and implement strict boundary-only mode defaults (`allow-with-timeout` for boundary-formal, `no-promote` for promotable near-miss).
+- [x] **Step 1: Write failing tests** for candidate classification (`hard_pass`, `boundary_formal`, `promotable_near_miss`, `hard_reject`), async adjudication-state storage, and timeout-safe default outcomes.
+- [x] **Step 2: Run the targeted tests and confirm they fail** because no lightweight adjudication module or candidate classifier exists yet.
+- [x] **Step 3: Create `live_monitor_narrative_adjudication.py`** with focused helpers for candidate classification, structured decision parsing, adjudication state objects, and timeout/failure enumerations.
+- [x] **Step 4: Add an adjudication queue + worker path to `live_monitor.py`** that uses a lightweight structured decision flow and never blocks `_scan_loop()` / `_finish_scan_cycle()`.
+- [x] **Step 5: Reuse `prefetch_x_ca_evidence(...)` as the evidence seed** and implement strict boundary-only mode defaults (`allow-with-timeout` for boundary-formal, `no-promote` for promotable near-miss).
 - [x] **Step 6: Re-run the targeted tests and confirm they pass.**
 
 Run: `PYTHONPATH=/home/john/eth/.worktrees/exp-narr-boundary-v1 pytest -q dexscreen/tests/test_live_monitor_narrative_adjudication.py`
@@ -71,11 +71,11 @@ Expected: PASS with explicit coverage for class routing, async state transitions
 - Test: `/home/john/eth/dexscreen/tests/test_live_monitor_narrative_adjudication.py`
 - Test: `/home/john/eth/dexscreen/tests/test_live_monitor_outcomes.py`
 
-- [ ] **Step 1: Write failing tests** proving that hard-pass quant rows still record immediately, boundary-formal rows can be vetoed/allowed, and promotable near-miss rows only formalize after explicit promote decisions.
-- [ ] **Step 2: Run the targeted tests and confirm they fail** because current code records formal alerts immediately after `row_is_formal_alert_eligible(...)` without an adjudication checkpoint.
-- [ ] **Step 3: Insert the adjudication checkpoint** after promotions and before `store.record_alert(...)`, while preserving current quant behavior for hard-pass rows.
-- [ ] **Step 4: Ensure formal alert recording remains single-source-of-truth** and preserves cooldown logic, outcome refresh, and snapshot persistence.
-- [ ] **Step 5: Re-run the targeted tests and confirm they pass.**
+- [x] **Step 1: Write failing tests** proving that hard-pass quant rows still record immediately, boundary-formal rows can be vetoed/allowed, and promotable near-miss rows only formalize after explicit promote decisions.
+- [x] **Step 2: Run the targeted tests and confirm they fail** because current code records formal alerts immediately after `row_is_formal_alert_eligible(...)` without an adjudication checkpoint.
+- [x] **Step 3: Insert the adjudication checkpoint** after promotions and before `store.record_alert(...)`, while preserving current quant behavior for hard-pass rows.
+- [x] **Step 4: Ensure formal alert recording remains single-source-of-truth** and preserves cooldown logic, outcome refresh, and snapshot persistence.
+- [x] **Step 5: Re-run the targeted tests and confirm they pass.**
 
 Run: `PYTHONPATH=/home/john/eth/.worktrees/exp-narr-boundary-v1 pytest -q dexscreen/tests/test_live_monitor_narrative_adjudication.py dexscreen/tests/test_live_monitor_outcomes.py`
 Expected: PASS with boundary-only behavior enforced and hard-pass rows unaffected.
@@ -91,7 +91,7 @@ Expected: PASS with boundary-only behavior enforced and hard-pass rows unaffecte
 - [ ] **Step 2: Run the targeted tests and confirm they fail** because no experiment ledger generator exists today.
 - [ ] **Step 3: Implement `update_experiment_ledger.py`** to emit a JSON ledger summarizing formal gold ACC, recall, queue/latency counters (when available), and by-gate/by-experiment attribution.
 - [ ] **Step 4: Extend the goal-completion audit output path** to surface the new experiment-level view so future branch comparisons share one evidence format.
-- [ ] **Step 5: Re-run the targeted tests and confirm they pass.**
+- [x] **Step 5: Re-run the targeted tests and confirm they pass.**
 
 Run: `PYTHONPATH=/home/john/eth/.worktrees/exp-narr-boundary-v1 pytest -q dexscreen/tests/test_experiment_ledger.py dexscreen/tests/test_live_goal_completion_audit.py`
 Expected: PASS with experiment-ledger JSON and attribution grouping visible.

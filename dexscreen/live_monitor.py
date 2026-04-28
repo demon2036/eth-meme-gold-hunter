@@ -38,8 +38,12 @@ from dexscreen.live_monitor_late_pre100_live_context_follow_up import (
     apply_late_pre100_live_context_follow_up_promotion,
 )
 from dexscreen.live_monitor_narrative_adjudication import (
+    ALLOW_FORMAL_DECISION,
     BOUNDARY_FORMAL_CLASS,
+    PROMOTE_TO_FORMAL_DECISION,
     PROMOTABLE_NEAR_MISS_CLASS,
+    REJECT_DECISION,
+    VETO_FORMAL_DECISION,
     classify_narrative_candidate,
     timeout_decision_for_candidate_class,
 )
@@ -501,6 +505,10 @@ class LiveMonitor:
         self.scan_thread = threading.Thread(target=self._scan_loop, name="dexscreen-scan-loop", daemon=True)
         self.scan_thread.start()
 
+    def _schedule_adjudication(self, row: dict[str, Any], *, source: str = "scan") -> bool:
+        with self.lock:
+            return self._enqueue_adjudication_locked(row, source=source)
+
     def snapshot(self) -> dict[str, Any]:
         snapshot_started = time.perf_counter()
         snapshot_timings: dict[str, float] = {}
@@ -832,10 +840,14 @@ class LiveMonitor:
         MOVERS_JSON.write_text(json.dumps(movers, ensure_ascii=False, indent=2), encoding="utf-8")
         step_started = time.perf_counter()
         board = merge_candidate_rows(promo=promo, ignition=ignition, movers=movers, board_rankings=board_rankings)
+        with self.lock:
+            adjudication_states = dict(self.adjudication_states)
         board = enrich_board_with_alert_outcomes(
             board,
             store=DexscreenStore(config.db_path),
             current_ts=int(time.time()),
+            adjudication_states=adjudication_states,
+            adjudication_scheduler=self._schedule_adjudication,
         )
         source_timings["merge_enrich"] = round(time.perf_counter() - step_started, 3)
         next_refresh_interval = self._next_refresh_interval_sec()
@@ -3476,6 +3488,8 @@ def enrich_board_with_alert_outcomes(
     *,
     store: DexscreenStore,
     current_ts: int,
+    adjudication_states: dict[str, Any] | None = None,
+    adjudication_scheduler: Any | None = None,
 ) -> list[dict[str, Any]]:
     rows = (
         list(rows)
@@ -3488,30 +3502,6 @@ def enrich_board_with_alert_outcomes(
         item = dict(row)
         pair_address = str(item.get("pair_address") or item.get("pair") or item.get("pool_address") or "").strip().lower()
         token_address = str(item.get("token_address") or "").strip().lower()
-        if row_is_formal_alert_eligible(item):
-            item.update(
-                strategy_provenance_payload(
-                    item,
-                    candidate_class="formal_alert",
-                    decision_path="quant_formal",
-                )
-            )
-        elif item.get("forward_audit_action"):
-            item.update(
-                strategy_provenance_payload(
-                    item,
-                    candidate_class="forward_audit_watch",
-                    decision_path="quant_forward_audit",
-                )
-            )
-        else:
-            item.update(
-                strategy_provenance_payload(
-                    item,
-                    candidate_class="context_only",
-                    decision_path="quant_context_only",
-                )
-            )
         latest_token_enter_100 = (
             store.get_latest_alert_for_token(token_address=token_address, detector="ENTER_100")
             if token_address
@@ -3555,6 +3545,77 @@ def enrich_board_with_alert_outcomes(
                 current_ts=current_ts,
             )
             apply_snapshot_gold_follow_up_promotion(item, snapshot_gold_seed)
+        candidate_class = classify_narrative_candidate(item)
+        item["candidate_class"] = candidate_class
+        if candidate_class in {BOUNDARY_FORMAL_CLASS, PROMOTABLE_NEAR_MISS_CLASS}:
+            item["adjudicator_mode"] = "boundary_only"
+        state: dict[str, Any] | None = None
+        if isinstance(adjudication_states, dict) and token_address:
+            raw_state = adjudication_states.get(token_address)
+            if raw_state is not None:
+                state = raw_state.as_dict() if hasattr(raw_state, "as_dict") else dict(raw_state)
+        if candidate_class == BOUNDARY_FORMAL_CLASS:
+            if state is None or str(state.get("status") or "") != "done":
+                item["alert_eligible"] = False
+                item["decision_path"] = "quant_formal->pending_narrative"
+                item["adjudicator_result"] = "pending"
+                if callable(adjudication_scheduler):
+                    adjudication_scheduler(item)
+            else:
+                item["adjudicator_result"] = str(state.get("adjudicator_result") or "")
+                item["adjudicator_failure_reason"] = str(state.get("adjudicator_failure_reason") or "")
+                decision = str(state.get("decision") or "")
+                if decision == ALLOW_FORMAL_DECISION:
+                    item["decision_path"] = "quant_formal->narrative_allow"
+                elif decision in {VETO_FORMAL_DECISION, REJECT_DECISION}:
+                    item["alert_eligible"] = False
+                    item["decision_path"] = "quant_formal->narrative_veto"
+                else:
+                    item["alert_eligible"] = False
+                    item["decision_path"] = "quant_formal->narrative_hold"
+        elif candidate_class == PROMOTABLE_NEAR_MISS_CLASS:
+            if state is not None and str(state.get("status") or "") == "done":
+                item["adjudicator_result"] = str(state.get("adjudicator_result") or "")
+                item["adjudicator_failure_reason"] = str(state.get("adjudicator_failure_reason") or "")
+                if str(state.get("decision") or "") == PROMOTE_TO_FORMAL_DECISION:
+                    item["alert_action"] = "ENTER_100"
+                    item["report_gate_source"] = "ENTER_100"
+                    item["alert_eligible"] = True
+                    item["report_eligible"] = True
+                    if "ENTER_100" not in report_gate_hits(item):
+                        item["report_gate_hits"] = report_gate_hits(item) + ["ENTER_100"]
+                    item["decision_path"] = "near_miss->narrative_promote"
+                else:
+                    item["decision_path"] = "near_miss->narrative_reject"
+            else:
+                item["decision_path"] = "near_miss->pending_narrative"
+                item["adjudicator_result"] = "pending"
+                if callable(adjudication_scheduler):
+                    adjudication_scheduler(item)
+        if row_is_formal_alert_eligible(item):
+            item.update(
+                strategy_provenance_payload(
+                    item,
+                    candidate_class=candidate_class,
+                    decision_path=str(item.get("decision_path") or "quant_formal"),
+                )
+            )
+        elif item.get("forward_audit_action"):
+            item.update(
+                strategy_provenance_payload(
+                    item,
+                    candidate_class=candidate_class,
+                    decision_path=str(item.get("decision_path") or "quant_forward_audit"),
+                )
+            )
+        else:
+            item.update(
+                strategy_provenance_payload(
+                    item,
+                    candidate_class=candidate_class,
+                    decision_path=str(item.get("decision_path") or "quant_context_only"),
+                )
+            )
         if pair_address:
             _persist_live_board_snapshot(store=store, item=item, pair_address=pair_address, current_ts=current_ts)
         if pair_address and item.get("forward_audit_action") and item.get("market_cap_usd") is not None:
