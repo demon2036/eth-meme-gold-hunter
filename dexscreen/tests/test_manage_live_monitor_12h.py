@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 def load_manager_module():
-    path = Path("dexscreen/output/manage_live_monitor_12h.py")
+    path = Path(__file__).resolve().parents[1] / "output" / "manage_live_monitor_12h.py"
     spec = importlib.util.spec_from_file_location("manage_live_monitor_12h", path)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -102,3 +102,60 @@ def test_stop_monitor_terminates_running_pid_and_clears_pid_files(tmp_path, monk
     assert calls == [(4321, signal.SIGTERM)]
     assert not pid_path.exists()
     assert not pid_tmp_path.exists()
+
+
+def test_pid_alive_requires_matching_live_monitor_command(monkeypatch) -> None:
+    manager = load_manager_module()
+    monkeypatch.setattr(manager.os, "kill", lambda _pid, _sig: None)
+    monkeypatch.setattr(manager, "CONFIG_PATH", Path("/tmp/exp/live_monitor_forward_config.json"), raising=False)
+    monkeypatch.setattr(
+        manager.subprocess,
+        "check_output",
+        lambda *_args, **_kwargs: "1234 python -m dexscreen.live_monitor --config /tmp/exp/live_monitor_forward_config.json",
+    )
+    assert manager.pid_alive(1234) is True
+
+    monkeypatch.setattr(
+        manager.subprocess,
+        "check_output",
+        lambda *_args, **_kwargs: "1234 /bin/bash -c pgrep -af dexscreen.live_monitor",
+    )
+    assert manager.pid_alive(1234) is False
+
+
+def test_start_monitor_relaunches_when_pid_file_points_to_unrelated_process(tmp_path, monkeypatch) -> None:
+    manager = load_manager_module()
+    config_path = tmp_path / "live_monitor_forward_config.json"
+    config_path.write_text("{}", encoding="utf-8")
+    pid_path = tmp_path / "live_monitor_12h.pid"
+    pid_tmp_path = tmp_path / "live_monitor_12h.pid.tmp"
+    log_path = tmp_path / "live_monitor_12h.log"
+    pid_path.write_text("1234\n", encoding="utf-8")
+    monkeypatch.setattr(manager, "CONFIG_PATH", config_path, raising=False)
+    monkeypatch.setattr(manager, "PID_PATH", pid_path, raising=False)
+    monkeypatch.setattr(manager, "PID_TMP_PATH", pid_tmp_path, raising=False)
+    monkeypatch.setattr(manager, "LOG_PATH", log_path, raising=False)
+    monkeypatch.setattr(manager.os, "kill", lambda _pid, _sig: None)
+    monkeypatch.setattr(
+        manager.subprocess,
+        "check_output",
+        lambda *_args, **_kwargs: "1234 /bin/bash -c pgrep -af dexscreen.live_monitor",
+    )
+    checks = iter([False, True])
+    monkeypatch.setattr(manager, "port_responding", lambda _host, _port, _timeout=0.5: next(checks))
+    monkeypatch.setattr(manager.time, "sleep", lambda _seconds: None)
+
+    class FakePopen:
+        def __init__(self, args, **kwargs) -> None:
+            self.pid = 4321
+
+        def poll(self):
+            return None
+
+    monkeypatch.setattr(manager.subprocess, "Popen", FakePopen)
+
+    pid = manager.start_monitor(port=28083, wait_timeout_sec=1.0)
+
+    assert pid == 4321
+    assert pid_path.read_text().strip() == "4321"
+    assert "4321" in pid_tmp_path.read_text()

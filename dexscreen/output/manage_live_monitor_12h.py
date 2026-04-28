@@ -36,12 +36,24 @@ def read_pid() -> int | None:
         return None
 
 
+def pid_command(pid: int) -> str:
+    try:
+        return subprocess.check_output(["ps", "-p", str(int(pid)), "-o", "command="], text=True).strip()
+    except (subprocess.CalledProcessError, ValueError):
+        return ""
+
+
+def pid_matches_monitor(pid: int) -> bool:
+    command = pid_command(pid)
+    return bool(command) and "dexscreen.live_monitor" in command and str(CONFIG_PATH) in command
+
+
 def pid_alive(pid: int) -> bool:
     try:
         os.kill(int(pid), 0)
     except OSError:
         return False
-    return True
+    return pid_matches_monitor(pid)
 
 
 def port_responding(host: str, port: int, timeout: float = 0.5) -> bool:
