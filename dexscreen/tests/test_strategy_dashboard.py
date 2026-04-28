@@ -265,13 +265,15 @@ def test_load_process_snapshot_reads_elapsed_from_pid_file(tmp_path: Path, monke
 def test_strategy_dashboard_frontend_contains_matrix_and_detail_surface() -> None:
     html = render_strategy_dashboard_index(api_port=39083)
 
-    assert "ETH Strategy Atlas" in html
+    assert "ETH 策略总控台" in html
     assert 'id="strategyGrid"' in html
     assert 'id="strategyDetail"' in html
     assert 'id="strategyAlertRows"' in html
-    assert "Formal ACC" in html
-    assert "1h Gold" in html
-    assert "6h Gold" in html
+    assert "真 ACC" in html
+    assert "总金狗" in html
+    assert "已报警" in html
+    assert "报警时间" in html
+    assert "证据 / 走势" in html
     assert "function renderStrategyGrid(strategies)" in html
     assert "function renderStrategyDetail(detail)" in html
     assert "function renderAlertRows(rows)" in html
