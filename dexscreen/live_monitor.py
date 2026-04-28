@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import queue
@@ -268,10 +269,48 @@ DEFAULT_LIVE_GAINER_RECALL_FIRST100_GRACE_SEC = int(os.environ.get("DEXSCREEN_LI
 DEFAULT_ALERT_OUTCOME_WINDOW_SEC = int(os.environ.get("DEXSCREEN_ALERT_OUTCOME_WINDOW_SEC", "3600"))
 DEFAULT_ALERT_OUTCOME_6H_WINDOW_SEC = int(os.environ.get("DEXSCREEN_ALERT_OUTCOME_6H_WINDOW_SEC", "21600"))
 DEFAULT_ALERT_OUTCOME_TARGET_GAIN_PCT = float(os.environ.get("DEXSCREEN_ALERT_OUTCOME_TARGET_GAIN_PCT", "100"))
+DEFAULT_UPSTREAM_LIVE_API_URL = str(os.environ.get("DEXSCREEN_UPSTREAM_LIVE_API_URL", "") or "").strip()
 FORMAL_ALERT_DETECTORS = ("ENTER_100", "ENTER_500")
 DEFAULT_STRATEGY_EXPERIMENT_ID = os.environ.get("DEXSCREEN_STRATEGY_EXPERIMENT_ID", "baseline.quant")
 DEFAULT_STRATEGY_BRANCH = os.environ.get("DEXSCREEN_STRATEGY_BRANCH", "mainline/quant-baseline")
 DEFAULT_ADJUDICATOR_MODE = os.environ.get("DEXSCREEN_ADJUDICATOR_MODE", "quant_only")
+SHADOW_SOURCE_NAMES = ("promo", "ignition", "board_rankings", "movers")
+SHADOW_TRANSIENT_SOURCE_FIELDS = {
+    "report",
+    "candidate_class",
+    "decision_path",
+    "adjudicator_result",
+    "adjudicator_failure_reason",
+    "strategy_experiment_id",
+    "strategy_branch",
+    "adjudicator_mode",
+    "token_has_enter_100_alert",
+    "token_enter_100_trigger_ts",
+    "token_enter_100_market_cap_usd",
+    "alert_detector",
+    "alert_trigger_ts",
+    "alert_market_cap_usd",
+    "alert_peak_market_cap_usd_1h",
+    "alert_peak_market_cap_ts_1h",
+    "alert_gain_pct_1h",
+    "alert_outcome_status_1h",
+    "alert_outcome_success_1h",
+    "alert_window_end_ts_1h",
+    "alert_peak_market_cap_usd_6h",
+    "alert_peak_market_cap_ts_6h",
+    "alert_gain_pct_6h",
+    "alert_outcome_status_6h",
+    "alert_outcome_success_6h",
+    "alert_window_end_ts_6h",
+    "alert_gold_dog_status_6h",
+    "initial_m5_change_pct",
+    "initial_m5_buys",
+    "initial_liquidity_usd",
+    "initial_market_cap_usd",
+    "initial_capture_time",
+    "initial_report_gate_source",
+    "initial_source_tags",
+}
 API_USER_AGENT = "Mozilla/5.0"
 DEX_PAIR_URL = "https://api.dexscreener.com/latest/dex/pairs/ethereum/{pair}"
 DEX_TOKEN_PAIRS_URL = "https://api.dexscreener.com/token-pairs/v1/ethereum/{token}"
@@ -456,6 +495,7 @@ class LiveMonitor:
         self.adjudication_queue: queue.PriorityQueue[tuple[tuple[Any, ...], int, str]] = queue.PriorityQueue()
         self.http_session = requests.Session()
         self.http_session.headers.update({"User-Agent": API_USER_AGENT, "Accept": "application/json"})
+        self.upstream_live_api_url = str(os.environ.get("DEXSCREEN_UPSTREAM_LIVE_API_URL", DEFAULT_UPSTREAM_LIVE_API_URL) or "").strip()
         self.runtime_status = "booting"
         self.last_error = ""
         self.last_refresh_at = 0
@@ -617,6 +657,35 @@ class LiveMonitor:
                 pass
         return self.snapshot()
 
+    def _shadow_source_enabled(self) -> bool:
+        return bool(self.upstream_live_api_url)
+
+    def _fetch_shadow_sources(self) -> tuple[dict[str, dict[str, Any]], list[str], dict[str, float]]:
+        if not self._shadow_source_enabled():
+            raise RuntimeError("shadow_upstream_live_api_not_configured")
+        started = time.perf_counter()
+        payload = fetch_json(self.http_session, self.upstream_live_api_url)
+        source_timings = {"shadow_upstream_fetch": round(time.perf_counter() - started, 3)}
+        if not isinstance(payload, dict):
+            raise RuntimeError("shadow_upstream_payload_not_dict")
+        return _shadow_sources_from_upstream_payload(payload), _shadow_upstream_warnings(payload), source_timings
+
+    def _scan_from_shadow_sources(self, *, config: DexscreenConfig, scan_started_perf: float) -> None:
+        shadow_sources, scan_warnings, source_timings = self._fetch_shadow_sources()
+        cycle_started_at = int(time.time())
+        for source_name in SHADOW_SOURCE_NAMES:
+            self.source_last_fetched_at[source_name] = cycle_started_at
+        self._finish_scan_cycle(
+            config=config,
+            promo=shadow_sources["promo"],
+            ignition=shadow_sources["ignition"],
+            movers=shadow_sources["movers"],
+            board_rankings=shadow_sources["board_rankings"],
+            scan_warnings=scan_warnings,
+            source_timings=source_timings,
+            scan_started_perf=scan_started_perf,
+        )
+
     def enqueue_visible(self) -> dict[str, Any]:
         with self.lock:
             queued = 0
@@ -705,6 +774,9 @@ class LiveMonitor:
             self.runtime_status = "scanning"
             self.last_error = ""
             self.scan_started_at = int(time.time())
+        if self._shadow_source_enabled():
+            self._scan_from_shadow_sources(config=config, scan_started_perf=scan_started_perf)
+            return
         scan_warnings: list[str] = []
         promo = dict(self.latest.get("promo") or {"matches": [], "scanned_at_utc": "", "match_count": 0})
         ignition = dict(self.latest.get("ignition") or {"matches": [], "scanned_at_utc": "", "match_count": 0})
@@ -785,6 +857,9 @@ class LiveMonitor:
             self.runtime_status = "scanning"
             self.last_error = ""
             self.scan_started_at = int(time.time())
+        if self._shadow_source_enabled():
+            self._scan_from_shadow_sources(config=config, scan_started_perf=scan_started_perf)
+            return
         promo = dict(self.latest.get("promo") or {"matches": [], "scanned_at_utc": "", "match_count": 0})
         ignition = dict(self.latest.get("ignition") or {"matches": [], "scanned_at_utc": "", "match_count": 0})
         movers = dict(self.latest.get("movers") or {"generated_at": 0, "count": 0, "movers": []})
@@ -1429,6 +1504,125 @@ def parse_time_ms(value: Any) -> int:
         return int(datetime.fromisoformat(text).timestamp() * 1000)
     except Exception:
         return 0
+
+
+def _empty_shadow_source_payload(source_name: str) -> dict[str, Any]:
+    if source_name == "movers":
+        return {"generated_at": 0, "count": 0, "movers": []}
+    if source_name == "board_rankings":
+        return {"matches": [], "scanned_at_utc": "", "candidate_count": 0}
+    return {"matches": [], "scanned_at_utc": "", "match_count": 0}
+
+
+def _sanitize_shadow_source_row(row: dict[str, Any]) -> dict[str, Any]:
+    sanitized = copy.deepcopy(row)
+    for field in SHADOW_TRANSIENT_SOURCE_FIELDS:
+        sanitized.pop(field, None)
+    return sanitized
+
+
+def _sanitize_shadow_source_payload(source_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+    default_payload = _empty_shadow_source_payload(source_name)
+    if not isinstance(payload, dict):
+        return default_payload
+    sanitized = copy.deepcopy(payload)
+    collection_key = "movers" if source_name == "movers" else "matches"
+    rows = payload.get(collection_key)
+    sanitized_rows = [_sanitize_shadow_source_row(row) for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+    sanitized[collection_key] = sanitized_rows
+    if source_name == "movers":
+        sanitized["generated_at"] = safe_int(sanitized.get("generated_at"))
+        sanitized["count"] = safe_int(sanitized.get("count")) or len(sanitized_rows)
+    elif source_name == "board_rankings":
+        sanitized["scanned_at_utc"] = str(sanitized.get("scanned_at_utc") or "")
+        sanitized["candidate_count"] = safe_int(sanitized.get("candidate_count")) or len(sanitized_rows)
+    else:
+        sanitized["scanned_at_utc"] = str(sanitized.get("scanned_at_utc") or "")
+        sanitized["match_count"] = safe_int(sanitized.get("match_count")) or len(sanitized_rows)
+    return {**default_payload, **sanitized, collection_key: sanitized_rows}
+
+
+def _shadow_source_row_identity(source_name: str, row: dict[str, Any]) -> tuple[Any, ...]:
+    token = str(row.get("token_address") or row.get("token") or "").strip().lower()
+    pair = str(row.get("pair") or row.get("pool_address") or "").strip().lower()
+    if source_name == "promo":
+        latest_event = row.get("latest_event") if isinstance(row.get("latest_event"), dict) else {}
+        return (source_name, token, pair, str(latest_event.get("event_time") or row.get("latest_event_ts_ms") or ""))
+    if source_name == "board_rankings":
+        return (source_name, token, pair, str(row.get("report_gate_source") or row.get("timeframe") or ""))
+    if source_name == "movers":
+        return (source_name, token, pair, safe_int(row.get("latest_event_ts_ms")), safe_float(row.get("one_minute_diff_pct")))
+    return (source_name, token, pair, str(row.get("report_gate_source") or ""))
+
+
+def _shadow_sources_from_board(payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    sources = {source_name: _empty_shadow_source_payload(source_name) for source_name in SHADOW_SOURCE_NAMES}
+    board = payload.get("board")
+    if not isinstance(board, list):
+        return sources
+    board_source_aliases = {
+        "promo": "promo",
+        "ignition": "ignition",
+        "board_rank": "board_rankings",
+        "board_rankings": "board_rankings",
+        "movers": "movers",
+    }
+    seen: dict[str, set[tuple[Any, ...]]] = {source_name: set() for source_name in SHADOW_SOURCE_NAMES}
+    shadow_ts = safe_int(payload.get("last_refresh_at") or payload.get("scan_started_at") or time.time())
+    scanned_at_utc = datetime.fromtimestamp(shadow_ts, UTC).isoformat(timespec="seconds") if shadow_ts > 0 else iso_now()
+    for board_row in board:
+        if not isinstance(board_row, dict):
+            continue
+        source_rows = board_row.get("source_rows")
+        if not isinstance(source_rows, dict):
+            continue
+        for source_key, raw_source_row in source_rows.items():
+            source_name = board_source_aliases.get(str(source_key or "").strip())
+            if source_name is None or not isinstance(raw_source_row, dict):
+                continue
+            sanitized_row = _sanitize_shadow_source_row(raw_source_row)
+            identity = _shadow_source_row_identity(source_name, sanitized_row)
+            if identity in seen[source_name]:
+                continue
+            seen[source_name].add(identity)
+            collection_key = "movers" if source_name == "movers" else "matches"
+            sources[source_name][collection_key].append(sanitized_row)
+    for source_name in ("promo", "ignition", "board_rankings"):
+        sources[source_name]["scanned_at_utc"] = scanned_at_utc
+    sources["promo"]["match_count"] = len(sources["promo"]["matches"])
+    sources["ignition"]["match_count"] = len(sources["ignition"]["matches"])
+    sources["board_rankings"]["candidate_count"] = len(sources["board_rankings"]["matches"])
+    sources["movers"]["generated_at"] = shadow_ts
+    sources["movers"]["count"] = len(sources["movers"]["movers"])
+    return sources
+
+
+def _shadow_sources_from_upstream_payload(payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    rebuilt_sources = _shadow_sources_from_board(payload)
+    raw_sources = payload.get("sources")
+    if not isinstance(raw_sources, dict):
+        return rebuilt_sources
+    sources: dict[str, dict[str, Any]] = {}
+    for source_name in SHADOW_SOURCE_NAMES:
+        raw_payload = raw_sources.get(source_name)
+        if isinstance(raw_payload, dict):
+            sources[source_name] = _sanitize_shadow_source_payload(source_name, raw_payload)
+        else:
+            sources[source_name] = rebuilt_sources[source_name]
+    return sources
+
+
+def _shadow_upstream_warnings(payload: dict[str, Any]) -> list[str]:
+    if not isinstance(payload, dict):
+        return ["upstream_live:invalid_payload"]
+    warnings: list[str] = []
+    upstream_status = str(payload.get("runtime_status") or "").strip()
+    upstream_error = str(payload.get("last_error") or "").strip()
+    if payload.get("ok") is False:
+        warnings.append("upstream_live:not_ok")
+    if upstream_status in {"degraded", "error"}:
+        warnings.append(f"upstream_live:{upstream_status}{f': {upstream_error}' if upstream_error else ''}")
+    return warnings
 
 
 def extract_token_address(raw: str) -> str:
