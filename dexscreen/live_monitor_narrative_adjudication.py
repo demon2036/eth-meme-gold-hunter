@@ -53,6 +53,10 @@ def _is_alert_eligible(row: dict[str, Any]) -> bool:
     return bool(row.get("report_eligible"))
 
 
+def row_is_preholder_boundary(row: dict[str, Any]) -> bool:
+    return bool(str((row or {}).get("pre_holder_follow_up_reason") or "").strip())
+
+
 def classify_narrative_candidate(row: dict[str, Any]) -> str:
     action = str(row.get("alert_action") or "").strip()
     gate_hits = set(_report_gate_hits(row))
@@ -169,3 +173,19 @@ def fast_prefetch_decision_for_candidate_class(
             "decision_reason": trade_action or "fast_prefetch_partial_evidence_kept_quant_formal",
         }
     return None
+
+
+def apply_preholder_boundary_strict_override(row: dict[str, Any], decision: dict[str, str] | None) -> dict[str, str] | None:
+    if not isinstance(decision, dict):
+        return decision
+    if not row_is_preholder_boundary(row):
+        return decision
+    if str(decision.get("decision") or "").strip() == ALLOW_FORMAL_DECISION and str(decision.get("adjudicator_result") or "").strip() == "fast_prefetch_allow":
+        return decision
+    overridden = dict(decision)
+    overridden["decision"] = VETO_FORMAL_DECISION
+    if str(overridden.get("adjudicator_result") or "").strip() in {"", "fast_prefetch_soft_allow", "fast_prefetch_fallback_allow"}:
+        overridden["adjudicator_result"] = "preholder_strict_veto"
+    if not str(overridden.get("decision_reason") or "").strip():
+        overridden["decision_reason"] = "preholder_boundary_requires_explicit_fast_allow"
+    return overridden
