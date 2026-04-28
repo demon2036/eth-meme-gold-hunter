@@ -37,6 +37,12 @@ from dexscreen.live_monitor_late_pre100_live_context_follow_up import (
     LATE_PRE100_LIVE_CONTEXT_LOOKBACK_SEC,
     apply_late_pre100_live_context_follow_up_promotion,
 )
+from dexscreen.live_monitor_narrative_adjudication import (
+    BOUNDARY_FORMAL_CLASS,
+    PROMOTABLE_NEAR_MISS_CLASS,
+    classify_narrative_candidate,
+    timeout_decision_for_candidate_class,
+)
 from dexscreen.live_monitor_promotions import (
     FOLLOW_UP_GATE,
     PRE_HOLDER_DETECTOR,
@@ -384,6 +390,43 @@ class ReportState:
         }
 
 
+@dataclass
+class AdjudicationState:
+    token_address: str
+    candidate_class: str = ""
+    status: str = "idle"
+    priority: tuple[Any, ...] = field(default_factory=tuple)
+    queue_source: str = ""
+    created_at: int = 0
+    updated_at: int = 0
+    queued_at: int = 0
+    started_at: int = 0
+    finished_at: int = 0
+    decision: str = ""
+    adjudicator_result: str = ""
+    adjudicator_failure_reason: str = ""
+    decision_reason: str = ""
+    trigger_snapshot: dict[str, Any] = field(default_factory=dict)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "token_address": self.token_address,
+            "candidate_class": self.candidate_class,
+            "status": self.status,
+            "priority": list(self.priority),
+            "queue_source": self.queue_source,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+            "queued_at": self.queued_at,
+            "started_at": self.started_at,
+            "finished_at": self.finished_at,
+            "decision": self.decision,
+            "adjudicator_result": self.adjudicator_result,
+            "adjudicator_failure_reason": self.adjudicator_failure_reason,
+            "decision_reason": self.decision_reason,
+        }
+
+
 class LiveMonitor:
     def __init__(
         self,
@@ -404,6 +447,7 @@ class LiveMonitor:
         self.stop_event = threading.Event()
         self.lock = threading.RLock()
         self.report_queue: queue.PriorityQueue[tuple[tuple[Any, ...], int, str]] = queue.PriorityQueue()
+        self.adjudication_queue: queue.PriorityQueue[tuple[tuple[Any, ...], int, str]] = queue.PriorityQueue()
         self.http_session = requests.Session()
         self.http_session.headers.update({"User-Agent": API_USER_AGENT, "Accept": "application/json"})
         self.runtime_status = "booting"
@@ -414,6 +458,7 @@ class LiveMonitor:
         self.board: list[dict[str, Any]] = []
         self.board_by_token: dict[str, dict[str, Any]] = {}
         self.report_states: dict[str, ReportState] = {}
+        self.adjudication_states: dict[str, AdjudicationState] = {}
         self.last_snapshot_payload: dict[str, Any] = {}
         self.last_scan_duration_sec = 0.0
         self.last_source_timings_sec: dict[str, float] = {}
@@ -431,6 +476,7 @@ class LiveMonitor:
             "board_rankings": 0,
         }
         self.worker_threads: list[threading.Thread] = []
+        self.adjudication_threads: list[threading.Thread] = []
         self.scan_thread: threading.Thread | None = None
         OUTPUT_ROOT.mkdir(parents=True, exist_ok=True)
         REPORT_ROOT.mkdir(parents=True, exist_ok=True)
@@ -445,6 +491,13 @@ class LiveMonitor:
             thread = threading.Thread(target=self._worker_loop, name=f"dexscreen-report-{idx+1}", daemon=True)
             thread.start()
             self.worker_threads.append(thread)
+        adjudication_thread = threading.Thread(
+            target=self._adjudication_worker_loop,
+            name="dexscreen-adjudication-1",
+            daemon=True,
+        )
+        adjudication_thread.start()
+        self.adjudication_threads.append(adjudication_thread)
         self.scan_thread = threading.Thread(target=self._scan_loop, name="dexscreen-scan-loop", daemon=True)
         self.scan_thread.start()
 
@@ -870,6 +923,69 @@ class LiveMonitor:
                 self._run_report(token)
             finally:
                 self.report_queue.task_done()
+
+    def _adjudication_worker_loop(self) -> None:
+        while not self.stop_event.is_set():
+            try:
+                _, _, token = self.adjudication_queue.get(timeout=1)
+            except queue.Empty:
+                continue
+            try:
+                self._run_adjudication(token)
+            finally:
+                self.adjudication_queue.task_done()
+
+    def _run_adjudication(self, token: str) -> None:
+        with self.lock:
+            state = self.adjudication_states.get(token)
+            if state is None or state.status != "queued":
+                return
+            state.status = "running"
+            state.started_at = int(time.time())
+            state.updated_at = state.started_at
+            row = dict(state.trigger_snapshot)
+            candidate_class = str(state.candidate_class or classify_narrative_candidate(row))
+        decision = timeout_decision_for_candidate_class(candidate_class)
+        with self.lock:
+            state = self.adjudication_states.get(token)
+            if state is None:
+                return
+            state.status = "done"
+            state.finished_at = int(time.time())
+            state.updated_at = state.finished_at
+            state.decision = str(decision.get("decision") or "")
+            state.adjudicator_result = str(decision.get("adjudicator_result") or "")
+            state.adjudicator_failure_reason = str(decision.get("adjudicator_failure_reason") or "")
+            state.decision_reason = str(decision.get("decision_reason") or "")
+
+    def _enqueue_adjudication_locked(self, row: dict[str, Any], *, source: str = "auto") -> bool:
+        token = str(row.get("token_address") or "").strip().lower()
+        if not token:
+            return False
+        candidate_class = classify_narrative_candidate(row)
+        if candidate_class not in {BOUNDARY_FORMAL_CLASS, PROMOTABLE_NEAR_MISS_CLASS}:
+            return False
+        state = self.adjudication_states.get(token)
+        now = int(time.time())
+        priority = report_priority_tuple(row)
+        if state is None:
+            state = AdjudicationState(token_address=token, created_at=now)
+            self.adjudication_states[token] = state
+        if state.status in {"queued", "running"}:
+            return False
+        state.candidate_class = candidate_class
+        state.status = "queued"
+        state.priority = priority
+        state.queue_source = source
+        state.queued_at = now
+        state.updated_at = now
+        state.trigger_snapshot = dict(row)
+        state.decision = ""
+        state.adjudicator_result = ""
+        state.adjudicator_failure_reason = ""
+        state.decision_reason = ""
+        self.adjudication_queue.put((priority, now, token))
+        return True
 
     def _run_report(self, token: str) -> None:
         row: dict[str, Any] | None = None

@@ -1,0 +1,81 @@
+from __future__ import annotations
+
+from typing import Any
+
+HARD_PASS_CLASS = "hard_pass"
+BOUNDARY_FORMAL_CLASS = "boundary_formal"
+PROMOTABLE_NEAR_MISS_CLASS = "promotable_near_miss"
+HARD_REJECT_CLASS = "hard_reject"
+
+ALLOW_FORMAL_DECISION = "ALLOW_FORMAL"
+VETO_FORMAL_DECISION = "VETO_FORMAL"
+PROMOTE_TO_FORMAL_DECISION = "PROMOTE_TO_FORMAL"
+REJECT_DECISION = "REJECT"
+TIMEOUT_DECISION = "TIMEOUT"
+
+FORMAL_ALERT_ACTIONS = {"ENTER_100", "ENTER_500"}
+WATCH_ACTIONS = {"PRE_HOLDER_GOLD_WATCH", "UNKNOWN_HOLDER_GOLD_WATCH", "LATE_GOLD_WATCH"}
+DIRECT_QUANT_GATES = {"dex_ignition", "dex_ignition_precision", "dex_ignition_precision_capture", "dex_mover_1m"}
+FOLLOW_UP_REASON_KEYS = (
+    "pre_holder_follow_up_reason",
+    "source_blind_follow_up_reason",
+    "late_pre100_live_context_follow_up_reason",
+    "snapshot_gold_follow_up_reason",
+)
+
+
+def _report_gate_hits(row: dict[str, Any]) -> list[str]:
+    seen: list[str] = []
+    for value in row.get("report_gate_hits") or []:
+        gate = str(value or "").strip()
+        if gate and gate not in seen:
+            seen.append(gate)
+    primary = str(row.get("report_gate_source") or "").strip()
+    if primary and primary not in seen:
+        seen.append(primary)
+    return seen
+
+
+def _is_alert_eligible(row: dict[str, Any]) -> bool:
+    if "alert_eligible" in row:
+        return bool(row.get("alert_eligible"))
+    return bool(row.get("report_eligible"))
+
+
+def classify_narrative_candidate(row: dict[str, Any]) -> str:
+    action = str(row.get("alert_action") or "").strip()
+    gate_hits = set(_report_gate_hits(row))
+    formal = _is_alert_eligible(row) and (action in FORMAL_ALERT_ACTIONS or bool(gate_hits.intersection(FORMAL_ALERT_ACTIONS)))
+    if formal:
+        has_follow_up_reason = any(str(row.get(key) or "").strip() for key in FOLLOW_UP_REASON_KEYS)
+        direct_quant = bool(gate_hits.intersection(DIRECT_QUANT_GATES))
+        if has_follow_up_reason or not direct_quant:
+            return BOUNDARY_FORMAL_CLASS
+        return HARD_PASS_CLASS
+    if _is_alert_eligible(row) and (action in WATCH_ACTIONS or bool(gate_hits.intersection(WATCH_ACTIONS))):
+        return PROMOTABLE_NEAR_MISS_CLASS
+    return HARD_REJECT_CLASS
+
+
+def timeout_decision_for_candidate_class(candidate_class: str) -> dict[str, str]:
+    candidate = str(candidate_class or "").strip()
+    if candidate == BOUNDARY_FORMAL_CLASS:
+        return {
+            "decision": ALLOW_FORMAL_DECISION,
+            "adjudicator_result": "timeout_allow",
+            "adjudicator_failure_reason": "timeout",
+            "decision_reason": "boundary_formal_timeout_defaults_to_allow",
+        }
+    if candidate == PROMOTABLE_NEAR_MISS_CLASS:
+        return {
+            "decision": REJECT_DECISION,
+            "adjudicator_result": "timeout_no_promote",
+            "adjudicator_failure_reason": "timeout",
+            "decision_reason": "promotable_near_miss_timeout_defaults_to_no_promote",
+        }
+    return {
+        "decision": REJECT_DECISION,
+        "adjudicator_result": "not_needed",
+        "adjudicator_failure_reason": "",
+        "decision_reason": "candidate_class_does_not_require_adjudication",
+    }
