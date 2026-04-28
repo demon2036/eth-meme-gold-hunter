@@ -226,7 +226,7 @@ def test_hard_pass_quant_formal_records_without_adjudication_state(tmp_path) -> 
     assert alert is not None
 
 
-def test_high_kol_low_tape_hard_pass_formal_is_vetoed_before_alert_store(tmp_path) -> None:
+def test_any_kol_low_tape_hard_pass_formal_is_vetoed_before_alert_store(tmp_path) -> None:
     store = DexscreenStore(tmp_path / "dexscreen.db")
     row = {
         "token_address": "0xhardpassveto",
@@ -241,21 +241,21 @@ def test_high_kol_low_tape_hard_pass_formal_is_vetoed_before_alert_store(tmp_pat
         "latest_event_ts_ms": 123456,
         "market_cap_usd": 42_000.0,
         "liquidity_usd": 11_000.0,
-        "m5_change_pct": 22.0,
+        "m5_change_pct": 34.0,
         "m5_buys": 5,
         "holder_count": 140,
-        "kols": 4,
+        "kols": 1,
     }
 
     board = enrich_board_with_alert_outcomes([row], store=store, current_ts=1300)
 
     assert board[0]["alert_eligible"] is False
-    assert board[0]["decision_path"] == "quant_formal->high_kol_low_tape_veto"
-    assert board[0]["adjudicator_result"] == "high_kol_low_tape_veto"
+    assert board[0]["decision_path"] == "quant_formal->kol_low_tape_veto"
+    assert board[0]["adjudicator_result"] == "kol_low_tape_veto"
     assert store.get_latest_alert_for_token(token_address="0xhardpassveto", detector="dex_ignition_precision") is None
 
 
-def test_high_kol_low_tape_boundary_formal_is_vetoed_before_narrative_queue(tmp_path) -> None:
+def test_any_kol_low_tape_boundary_formal_is_vetoed_before_narrative_queue(tmp_path) -> None:
     store = DexscreenStore(tmp_path / "dexscreen.db")
     row = {
         "token_address": "0xboundaryveto",
@@ -271,21 +271,21 @@ def test_high_kol_low_tape_boundary_formal_is_vetoed_before_narrative_queue(tmp_
         "latest_event_ts_ms": 123456,
         "market_cap_usd": 48_000.0,
         "liquidity_usd": 12_000.0,
-        "m5_change_pct": 24.0,
+        "m5_change_pct": 34.0,
         "m5_buys": 4,
         "holder_count": 145,
-        "kols": 3,
+        "kols": 1,
     }
 
     board = enrich_board_with_alert_outcomes([row], store=store, current_ts=1300)
 
     assert board[0]["alert_eligible"] is False
-    assert board[0]["decision_path"] == "quant_formal->high_kol_low_tape_veto"
-    assert board[0]["adjudicator_result"] == "high_kol_low_tape_veto"
+    assert board[0]["decision_path"] == "quant_formal->kol_low_tape_veto"
+    assert board[0]["adjudicator_result"] == "kol_low_tape_veto"
     assert store.get_latest_alert_for_token(token_address="0xboundaryveto", detector="ENTER_100") is None
 
 
-def test_high_kol_row_with_stronger_tape_still_formalizes(tmp_path) -> None:
+def test_zero_kol_low_tape_row_still_formalizes(tmp_path) -> None:
     store = DexscreenStore(tmp_path / "dexscreen.db")
     row = {
         "token_address": "0xhardpasskeep",
@@ -300,10 +300,10 @@ def test_high_kol_row_with_stronger_tape_still_formalizes(tmp_path) -> None:
         "latest_event_ts_ms": 123456,
         "market_cap_usd": 42_000.0,
         "liquidity_usd": 11_000.0,
-        "m5_change_pct": 35.0,
+        "m5_change_pct": 20.0,
         "m5_buys": 5,
         "holder_count": 140,
-        "kols": 4,
+        "kols": 0,
     }
 
     board = enrich_board_with_alert_outcomes([row], store=store, current_ts=1300)
@@ -311,6 +311,34 @@ def test_high_kol_row_with_stronger_tape_still_formalizes(tmp_path) -> None:
     assert board[0]["alert_eligible"] is True
     assert board[0]["decision_path"] == "quant_formal"
     assert store.get_latest_alert_for_token(token_address="0xhardpasskeep", detector="dex_ignition_precision") is not None
+
+
+def test_kol_row_with_m5_at_35_still_formalizes(tmp_path) -> None:
+    store = DexscreenStore(tmp_path / "dexscreen.db")
+    row = {
+        "token_address": "0xhardpasskeep35",
+        "pair_address": "0xpair-hardpasskeep35",
+        "symbol": "HK35",
+        "report_eligible": True,
+        "alert_eligible": True,
+        "alert_action": "ENTER_100",
+        "report_gate_source": "dex_ignition_precision",
+        "report_gate_hits": ["dex_ignition_precision", "ENTER_100"],
+        "source_tags": ["ignition"],
+        "latest_event_ts_ms": 123456,
+        "market_cap_usd": 42_000.0,
+        "liquidity_usd": 11_000.0,
+        "m5_change_pct": 35.0,
+        "m5_buys": 5,
+        "holder_count": 140,
+        "kols": 1,
+    }
+
+    board = enrich_board_with_alert_outcomes([row], store=store, current_ts=1300)
+
+    assert board[0]["alert_eligible"] is True
+    assert board[0]["decision_path"] == "quant_formal"
+    assert store.get_latest_alert_for_token(token_address="0xhardpasskeep35", detector="dex_ignition_precision") is not None
 
 
 def test_boundary_formal_requires_allow_and_can_be_vetoed(tmp_path) -> None:

@@ -47,7 +47,7 @@ from dexscreen.live_monitor_narrative_adjudication import (
     VETO_FORMAL_DECISION,
     classify_narrative_candidate,
     fast_prefetch_decision_for_candidate_class,
-    row_is_high_kol_low_tape_formal,
+    row_is_kol_low_tape_formal,
     timeout_decision_for_candidate_class,
 )
 from dexscreen.live_monitor_promotions import (
@@ -3774,16 +3774,16 @@ def enrich_board_with_alert_outcomes(
             apply_snapshot_gold_follow_up_promotion(item, snapshot_gold_seed)
         candidate_class = classify_narrative_candidate(item)
         item["candidate_class"] = candidate_class
-        if row_is_high_kol_low_tape_formal(item):
+        if row_is_kol_low_tape_formal(item):
             item["alert_eligible"] = False
-            item["decision_path"] = "quant_formal->high_kol_low_tape_veto"
-            item["adjudicator_result"] = "high_kol_low_tape_veto"
-            item["adjudicator_mode"] = "formal_veto_high_kol_low_tape"
+            item["decision_path"] = "quant_formal->kol_low_tape_veto"
+            item["adjudicator_result"] = "kol_low_tape_veto"
+            item["adjudicator_mode"] = "formal_veto_kol_low_tape"
             item.update(
                 strategy_provenance_payload(
                     item,
                     candidate_class=candidate_class,
-                    decision_path="quant_formal->high_kol_low_tape_veto",
+                    decision_path="quant_formal->kol_low_tape_veto",
                 )
             )
             enriched.append(item)

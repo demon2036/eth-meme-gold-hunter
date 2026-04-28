@@ -460,16 +460,20 @@ def load_strict_outcomes_by_trigger_time_bucket(*, db_path=DB_PATH):
         return {}
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
-    rows = conn.execute(
-        """
-        SELECT a.trigger_ts,
-               o.status, o.success, o.gold_dog_success,
-               o.status_6h, o.success_6h, o.gold_dog_success_6h
-        FROM alerts a
-        LEFT JOIN alert_outcomes o ON o.detector=a.detector AND o.pool_address=a.pool_address AND o.trigger_ts=a.trigger_ts
-        WHERE a.detector='ENTER_100'
-        """
-    ).fetchall()
+    try:
+        rows = conn.execute(
+            """
+            SELECT a.trigger_ts,
+                   o.status, o.success, o.gold_dog_success,
+                   o.status_6h, o.success_6h, o.gold_dog_success_6h
+            FROM alerts a
+            LEFT JOIN alert_outcomes o ON o.detector=a.detector AND o.pool_address=a.pool_address AND o.trigger_ts=a.trigger_ts
+            WHERE a.detector='ENTER_100'
+            """
+        ).fetchall()
+    except sqlite3.OperationalError:
+        conn.close()
+        return {}
     conn.close()
     grouped: dict[str, dict[str, Any]] = {}
     for row in rows:
