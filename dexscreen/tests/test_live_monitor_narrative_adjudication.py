@@ -200,6 +200,107 @@ def test_run_adjudication_vetoes_boundary_formal_when_fast_prefetch_finds_no_nar
     assert state.adjudicator_result == "fast_prefetch_veto"
 
 
+def test_run_adjudication_preholder_boundary_vetoes_soft_allow_watch(monkeypatch) -> None:
+    monitor = _monitor()
+    row = {
+        "token_address": "0xpreholdsoft",
+        "symbol": "PSOFT",
+        "report_eligible": True,
+        "alert_eligible": True,
+        "alert_action": "ENTER_100",
+        "report_gate_source": "ENTER_100",
+        "report_gate_hits": ["dex_rank_h1", "ENTER_100"],
+        "pre_holder_follow_up_reason": "pre_holder_follow_up_holder_confirmed_still_tradeable",
+        "source_tags": ["ignition"],
+        "latest_event_ts_ms": 123456,
+        "market_cap_usd": 41_000.0,
+        "liquidity_usd": 10_000.0,
+        "m5_change_pct": 72.0,
+        "m5_buys": 5,
+        "holder_count": 135,
+    }
+    with monitor.lock:
+        monitor._enqueue_adjudication_locked(row)
+
+    monkeypatch.setattr(lm, "build_report_summary", lambda _row: {"alert_time_utc": "2026-04-28T00:00:00+00:00"})
+    monkeypatch.setattr(lm, "prefetch_x_ca_evidence", lambda *_args, **_kwargs: {"status": "ok", "results": [{"id": 1}]})
+    monkeypatch.setattr(
+        lm,
+        "build_prefetch_fallback_report",
+        lambda *_args, **_kwargs: "ALERT: WATCH | 情绪触发点 = AI meme driver | 传播路径 = KOL 精确 CA 传播 | 交易动作 = T0 等二次确认",
+    )
+
+    monitor._run_adjudication("0xpreholdsoft")
+
+    state = monitor.adjudication_states["0xpreholdsoft"]
+    assert state.status == "done"
+    assert state.decision == VETO_FORMAL_DECISION
+
+
+def test_run_adjudication_preholder_boundary_vetoes_inconclusive_fetch_errors(monkeypatch) -> None:
+    monitor = _monitor()
+    row = {
+        "token_address": "0xpreholderr",
+        "symbol": "PERR",
+        "report_eligible": True,
+        "alert_eligible": True,
+        "alert_action": "ENTER_100",
+        "report_gate_source": "ENTER_100",
+        "report_gate_hits": ["dex_rank_h1", "ENTER_100"],
+        "pre_holder_follow_up_reason": "pre_holder_follow_up_holder_confirmed_still_tradeable",
+        "source_tags": ["ignition"],
+        "latest_event_ts_ms": 123456,
+        "market_cap_usd": 43_000.0,
+        "liquidity_usd": 10_000.0,
+        "m5_change_pct": 82.0,
+        "m5_buys": 5,
+        "holder_count": 144,
+    }
+    with monitor.lock:
+        monitor._enqueue_adjudication_locked(row)
+
+    monkeypatch.setattr(lm, "build_report_summary", lambda _row: {"alert_time_utc": "2026-04-28T00:00:00+00:00"})
+    monkeypatch.setattr(lm, "prefetch_x_ca_evidence", lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("x error")))
+
+    monitor._run_adjudication("0xpreholderr")
+
+    state = monitor.adjudication_states["0xpreholderr"]
+    assert state.status == "done"
+    assert state.decision == VETO_FORMAL_DECISION
+
+
+def test_run_adjudication_non_preholder_boundary_keeps_allow_fallback_on_fetch_error(monkeypatch) -> None:
+    monitor = _monitor()
+    row = {
+        "token_address": "0xsourceblind",
+        "symbol": "SBLIND",
+        "report_eligible": True,
+        "alert_eligible": True,
+        "alert_action": "ENTER_100",
+        "report_gate_source": "ENTER_100",
+        "report_gate_hits": ["dex_rank_h1", "ENTER_100"],
+        "source_blind_follow_up_reason": "source_blind_follow_up_holder_confirmed_still_tradeable",
+        "source_tags": ["ignition"],
+        "latest_event_ts_ms": 123456,
+        "market_cap_usd": 43_000.0,
+        "liquidity_usd": 10_000.0,
+        "m5_change_pct": 82.0,
+        "m5_buys": 5,
+        "holder_count": 144,
+    }
+    with monitor.lock:
+        monitor._enqueue_adjudication_locked(row)
+
+    monkeypatch.setattr(lm, "build_report_summary", lambda _row: {"alert_time_utc": "2026-04-28T00:00:00+00:00"})
+    monkeypatch.setattr(lm, "prefetch_x_ca_evidence", lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("x error")))
+
+    monitor._run_adjudication("0xsourceblind")
+
+    state = monitor.adjudication_states["0xsourceblind"]
+    assert state.status == "done"
+    assert state.decision == ALLOW_FORMAL_DECISION
+
+
 def test_hard_pass_quant_formal_records_without_adjudication_state(tmp_path) -> None:
     store = DexscreenStore(tmp_path / "dexscreen.db")
     row = {
