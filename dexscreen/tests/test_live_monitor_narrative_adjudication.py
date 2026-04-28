@@ -271,6 +271,76 @@ def test_boundary_formal_requires_allow_and_can_be_vetoed(tmp_path) -> None:
     assert store.get_latest_alert_for_token(token_address="0xboundaryformal", detector="ENTER_100") is not None
 
 
+def test_late_gold_watch_promotable_near_miss_skips_narrative_queue(tmp_path) -> None:
+    store = DexscreenStore(tmp_path / "dexscreen.db")
+    scheduled: list[str] = []
+    row = {
+        "token_address": "0xlatewatchskip",
+        "pair_address": "0xpair-latewatchskip",
+        "symbol": "LWSKIP",
+        "report_eligible": True,
+        "alert_eligible": True,
+        "alert_action": "LATE_GOLD_WATCH",
+        "report_gate_source": "LATE_GOLD_WATCH",
+        "report_gate_hits": ["dex_rank_h6", "LATE_GOLD_WATCH"],
+        "source_tags": ["board_rank"],
+        "latest_event_ts_ms": 123456,
+        "market_cap_usd": 180_000.0,
+        "liquidity_usd": 35_000.0,
+        "m5_change_pct": 12.0,
+        "h6_change_pct": 320.0,
+        "m5_buys": 6,
+        "holder_count": 320,
+    }
+
+    [enriched] = enrich_board_with_alert_outcomes(
+        [row],
+        store=store,
+        current_ts=1300,
+        adjudication_scheduler=lambda item, source="scan": scheduled.append(str(item.get("token_address") or "")) or True,
+    )
+
+    assert enriched["candidate_class"] == PROMOTABLE_NEAR_MISS_CLASS
+    assert enriched["decision_path"] == "near_miss->quant_late_watch_skip"
+    assert enriched["adjudicator_result"] == "not_run_late_watch_skip"
+    assert scheduled == []
+    assert store.get_latest_alert_for_token(token_address="0xlatewatchskip", detector="ENTER_100") is None
+
+
+def test_pre_holder_promotable_near_miss_still_schedules_narrative_queue(tmp_path) -> None:
+    store = DexscreenStore(tmp_path / "dexscreen.db")
+    scheduled: list[str] = []
+    row = {
+        "token_address": "0xpreholdersched",
+        "pair_address": "0xpair-preholdersched",
+        "symbol": "PHSCHED",
+        "report_eligible": True,
+        "alert_eligible": True,
+        "alert_action": "PRE_HOLDER_GOLD_WATCH",
+        "report_gate_source": "PRE_HOLDER_GOLD_WATCH",
+        "report_gate_hits": ["dex_ignition", "PRE_HOLDER_GOLD_WATCH"],
+        "source_tags": ["ignition"],
+        "latest_event_ts_ms": 123456,
+        "market_cap_usd": 44_000.0,
+        "liquidity_usd": 12_000.0,
+        "m5_change_pct": 160.0,
+        "m5_buys": 8,
+        "holder_count": 90,
+    }
+
+    [enriched] = enrich_board_with_alert_outcomes(
+        [row],
+        store=store,
+        current_ts=1300,
+        adjudication_scheduler=lambda item, source="scan": scheduled.append(str(item.get("token_address") or "")) or True,
+    )
+
+    assert enriched["candidate_class"] == PROMOTABLE_NEAR_MISS_CLASS
+    assert enriched["decision_path"] == "near_miss->pending_narrative"
+    assert enriched["adjudicator_result"] == "pending"
+    assert scheduled == ["0xpreholdersched"]
+
+
 def test_promotable_near_miss_only_formalizes_after_promote(tmp_path) -> None:
     store = DexscreenStore(tmp_path / "dexscreen.db")
     row = {

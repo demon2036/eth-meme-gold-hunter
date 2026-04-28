@@ -1768,6 +1768,13 @@ def row_is_formal_alert_eligible(row: dict[str, Any]) -> bool:
     return row_is_alert_eligible(row) and (action in formal or any(gate in formal for gate in gates))
 
 
+def row_is_late_gold_watch_promotable_near_miss(row: dict[str, Any]) -> bool:
+    return (
+        str(row.get("alert_action") or "").strip() == "LATE_GOLD_WATCH"
+        or str(row.get("report_gate_source") or "").strip() == "LATE_GOLD_WATCH"
+    )
+
+
 def strategy_provenance_payload(
     row: dict[str, Any],
     *,
@@ -3852,7 +3859,11 @@ def enrich_board_with_alert_outcomes(
                     item["alert_eligible"] = False
                     item["decision_path"] = "quant_formal->narrative_hold"
         elif candidate_class == PROMOTABLE_NEAR_MISS_CLASS:
-            if state is not None and str(state.get("status") or "") == "done":
+            if row_is_late_gold_watch_promotable_near_miss(item):
+                item["decision_path"] = "near_miss->quant_late_watch_skip"
+                item["adjudicator_result"] = "not_run_late_watch_skip"
+                item["adjudicator_mode"] = "quant_late_watch_skip"
+            elif state is not None and str(state.get("status") or "") == "done":
                 item["adjudicator_result"] = str(state.get("adjudicator_result") or "")
                 item["adjudicator_failure_reason"] = str(state.get("adjudicator_failure_reason") or "")
                 if str(state.get("decision") or "") == PROMOTE_TO_FORMAL_DECISION:
