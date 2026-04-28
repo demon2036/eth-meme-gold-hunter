@@ -13,6 +13,7 @@ from dexscreen.live_monitor_narrative_adjudication import (
     REJECT_DECISION,
     VETO_FORMAL_DECISION,
     classify_narrative_candidate,
+    fast_prefetch_decision_for_candidate_class,
     timeout_decision_for_candidate_class,
 )
 
@@ -198,6 +199,82 @@ def test_run_adjudication_vetoes_boundary_formal_when_fast_prefetch_finds_no_nar
     assert state.status == "done"
     assert state.decision == VETO_FORMAL_DECISION
     assert state.adjudicator_result == "fast_prefetch_veto"
+
+
+def test_fast_prefetch_does_not_promote_launch_plumbing_only_near_miss() -> None:
+    decision = fast_prefetch_decision_for_candidate_class(
+        PROMOTABLE_NEAR_MISS_CLASS,
+        parsed={
+            "agent_decision": "ENTER_SMALL",
+            "agent_narrative_trigger": "self_launch/baseline_only official now live on Ethereum",
+            "agent_distribution_path": "@official only launch plumbing",
+            "agent_trade_action": "T0 小仓优先",
+        },
+        x_ca_prefetch={
+            "status": "ok",
+            "results": [
+                {
+                    "classification_hint": "CA_call/distribution_candidate",
+                    "actor": "@official",
+                    "text": "official launch tweet",
+                }
+            ],
+        },
+    )
+
+    assert decision is not None
+    assert decision["decision"] == REJECT_DECISION
+    assert decision["adjudicator_result"] == "fast_prefetch_no_promote"
+
+
+def test_fast_prefetch_vetoes_boundary_partial_evidence_without_secondary_support() -> None:
+    decision = fast_prefetch_decision_for_candidate_class(
+        BOUNDARY_FORMAL_CLASS,
+        parsed={
+            "agent_decision": "WATCH",
+            "agent_narrative_trigger": "AI meme driver",
+            "agent_distribution_path": "无 精确 CA 传播",
+            "agent_trade_action": "继续观察",
+        },
+        x_ca_prefetch={"status": "empty", "results": []},
+        row={
+            "smart_wallet_count": 0,
+            "kols": 0,
+            "kol_hold_count": 0,
+            "m5_change_pct": 72.0,
+            "m5_buys": 4,
+            "liquidity_usd": 9000.0,
+        },
+    )
+
+    assert decision is not None
+    assert decision["decision"] == VETO_FORMAL_DECISION
+    assert decision["adjudicator_result"] == "fast_prefetch_veto"
+
+
+def test_fast_prefetch_soft_allows_boundary_partial_evidence_with_smart_wallet_support() -> None:
+    decision = fast_prefetch_decision_for_candidate_class(
+        BOUNDARY_FORMAL_CLASS,
+        parsed={
+            "agent_decision": "WATCH",
+            "agent_narrative_trigger": "AI infra meme repricing",
+            "agent_distribution_path": "无 精确 CA 传播",
+            "agent_trade_action": "继续观察",
+        },
+        x_ca_prefetch={"status": "empty", "results": []},
+        row={
+            "smart_wallet_count": 1,
+            "kols": 0,
+            "kol_hold_count": 0,
+            "m5_change_pct": 72.0,
+            "m5_buys": 4,
+            "liquidity_usd": 9000.0,
+        },
+    )
+
+    assert decision is not None
+    assert decision["decision"] == ALLOW_FORMAL_DECISION
+    assert decision["adjudicator_result"] == "fast_prefetch_soft_allow"
 
 
 def test_hard_pass_quant_formal_records_without_adjudication_state(tmp_path) -> None:

@@ -974,6 +974,7 @@ class LiveMonitor:
                 candidate_class,
                 parsed=parsed,
                 x_ca_prefetch=x_ca_prefetch,
+                row=row,
             )
             if decision is None:
                 fallback_reason = "inconclusive"

@@ -33,6 +33,15 @@ NO_DISTRIBUTION_MARKERS = {
     "无",
     "无 精确 CA 传播",
 }
+BASELINE_ONLY_MARKERS = (
+    "self_launch/baseline_only",
+    "only launch plumbing",
+    "launch plumbing",
+    "official now live",
+    "官方 now live",
+    "now live on ethereum",
+    "live on ethereum",
+)
 
 
 def _report_gate_hits(row: dict[str, Any]) -> list[str]:
@@ -99,16 +108,78 @@ def _prefetch_has_results(x_ca_prefetch: dict[str, Any] | None) -> bool:
     return isinstance(results, list) and any(isinstance(item, dict) for item in results)
 
 
+def _contains_baseline_only_marker(text: Any) -> bool:
+    value = str(text or "").strip().lower()
+    return bool(value) and any(marker in value for marker in BASELINE_ONLY_MARKERS)
+
+
+def _safe_float(value: Any) -> float:
+    try:
+        return float(value or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _safe_int(value: Any) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def _has_narrative(parsed: dict[str, Any]) -> bool:
     trigger = str(parsed.get("agent_narrative_trigger") or "").strip()
-    return trigger not in NO_NARRATIVE_MARKERS
+    return trigger not in NO_NARRATIVE_MARKERS and not _contains_baseline_only_marker(trigger)
+
+
+def _prefetch_has_trusted_distribution(x_ca_prefetch: dict[str, Any] | None) -> bool:
+    if not isinstance(x_ca_prefetch, dict):
+        return False
+    results = x_ca_prefetch.get("results")
+    if not isinstance(results, list):
+        return False
+    for item in results:
+        if not isinstance(item, dict):
+            continue
+        hint = str(item.get("classification_hint") or "").strip().lower()
+        if hint.startswith("rejected"):
+            continue
+        if hint and not hint.startswith("ca_call"):
+            continue
+        combined = " ".join(
+            str(item.get(key) or "")
+            for key in ("actor", "screen_name", "display_name", "text", "title")
+        ).lower()
+        if not combined:
+            return True
+        if _contains_baseline_only_marker(combined):
+            continue
+        if "@official" in combined or " official " in f" {combined} ":
+            continue
+        return True
+    return False
 
 
 def _has_distribution(parsed: dict[str, Any], x_ca_prefetch: dict[str, Any] | None = None) -> bool:
     path = str(parsed.get("agent_distribution_path") or "").strip()
-    if path not in NO_DISTRIBUTION_MARKERS and not path.startswith("无 "):
+    if path not in NO_DISTRIBUTION_MARKERS and not path.startswith("无 ") and not _contains_baseline_only_marker(path):
         return True
-    return _prefetch_has_results(x_ca_prefetch)
+    return _prefetch_has_trusted_distribution(x_ca_prefetch)
+
+
+def _has_secondary_quant_support(row: dict[str, Any] | None) -> bool:
+    payload = row if isinstance(row, dict) else {}
+    if _safe_int(payload.get("smart_wallet_count")) >= 1:
+        return True
+    if _safe_int(payload.get("kol_hold_count")) >= 1:
+        return True
+    if _safe_int(payload.get("kols")) >= 2:
+        return True
+    return (
+        _safe_float(payload.get("m5_change_pct")) >= 120.0
+        and _safe_int(payload.get("m5_buys")) >= 8
+        and _safe_float(payload.get("liquidity_usd")) >= 10_000.0
+    )
 
 
 def fast_prefetch_decision_for_candidate_class(
@@ -116,6 +187,7 @@ def fast_prefetch_decision_for_candidate_class(
     *,
     parsed: dict[str, Any] | None,
     x_ca_prefetch: dict[str, Any] | None = None,
+    row: dict[str, Any] | None = None,
 ) -> dict[str, str] | None:
     parsed = parsed if isinstance(parsed, dict) else {}
     agent_decision = str(parsed.get("agent_decision") or "").strip().upper()
@@ -123,6 +195,7 @@ def fast_prefetch_decision_for_candidate_class(
         return None
     has_narrative = _has_narrative(parsed)
     has_distribution = _has_distribution(parsed, x_ca_prefetch)
+    has_secondary_support = _has_secondary_quant_support(row)
     trade_action = str(parsed.get("agent_trade_action") or "").strip()
 
     if str(candidate_class or "").strip() == PROMOTABLE_NEAR_MISS_CLASS:
@@ -148,12 +221,12 @@ def fast_prefetch_decision_for_candidate_class(
                 "adjudicator_failure_reason": "",
                 "decision_reason": trade_action or "fast_prefetch_avoid",
             }
-        if agent_decision == "ENTER_SMALL":
+        if agent_decision == "ENTER_SMALL" and has_narrative and has_distribution:
             return {
                 "decision": ALLOW_FORMAL_DECISION,
                 "adjudicator_result": "fast_prefetch_allow",
                 "adjudicator_failure_reason": "",
-                "decision_reason": trade_action or "fast_prefetch_enter_small",
+                "decision_reason": trade_action or "fast_prefetch_enter_small_with_full_evidence",
             }
         if not has_narrative and not has_distribution:
             return {
@@ -162,10 +235,17 @@ def fast_prefetch_decision_for_candidate_class(
                 "adjudicator_failure_reason": "",
                 "decision_reason": trade_action or "fast_prefetch_missing_narrative_and_distribution",
             }
+        if not has_secondary_support:
+            return {
+                "decision": VETO_FORMAL_DECISION,
+                "adjudicator_result": "fast_prefetch_veto",
+                "adjudicator_failure_reason": "",
+                "decision_reason": trade_action or "fast_prefetch_partial_evidence_without_secondary_support",
+            }
         return {
             "decision": ALLOW_FORMAL_DECISION,
             "adjudicator_result": "fast_prefetch_soft_allow",
             "adjudicator_failure_reason": "",
-            "decision_reason": trade_action or "fast_prefetch_partial_evidence_kept_quant_formal",
+            "decision_reason": trade_action or "fast_prefetch_partial_evidence_with_secondary_support",
         }
     return None

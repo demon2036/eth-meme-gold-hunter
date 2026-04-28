@@ -229,7 +229,11 @@ def test_scan_once_uses_source_specific_refresh_intervals(monkeypatch, tmp_path)
         "poll_movers_once",
         lambda _cfg: calls.__setitem__("movers", calls["movers"] + 1) or [],
     )
-    monkeypatch.setattr(lm, "enrich_board_with_alert_outcomes", lambda rows, *, store, current_ts: rows)
+    monkeypatch.setattr(
+        lm,
+        "enrich_board_with_alert_outcomes",
+        lambda rows, *, store, current_ts, adjudication_states=None, adjudication_scheduler=None: rows,
+    )
 
     config_path = tmp_path / "config.json"
     config_path.write_text(
@@ -289,7 +293,11 @@ def test_scan_once_does_not_repeat_cached_source_warnings_when_source_is_skipped
     monkeypatch.setattr(lm, "scan_eth_ignition", lambda _args: {"matches": [], "scanned_at_utc": "2026-04-24T12:00:00+00:00", "match_count": 0})
     monkeypatch.setattr(lm, "scan_eth_board_rankings", lambda timeout=0: {"matches": [], "scanned_at_utc": "2026-04-24T12:00:00+00:00", "candidate_count": 0})
     monkeypatch.setattr(lm, "poll_movers_once", lambda _cfg: [])
-    monkeypatch.setattr(lm, "enrich_board_with_alert_outcomes", lambda rows, *, store, current_ts: rows)
+    monkeypatch.setattr(
+        lm,
+        "enrich_board_with_alert_outcomes",
+        lambda rows, *, store, current_ts, adjudication_states=None, adjudication_scheduler=None: rows,
+    )
 
     config_path = tmp_path / "config.json"
     config_path.write_text(
@@ -449,7 +457,11 @@ def test_scan_board_rankings_only_once_reuses_cached_non_board_sources(monkeypat
         return [{"token_address": "0xboard"}]
 
     monkeypatch.setattr(lm, "merge_candidate_rows", fake_merge_candidate_rows)
-    monkeypatch.setattr(lm, "enrich_board_with_alert_outcomes", lambda rows, *, store, current_ts: rows)
+    monkeypatch.setattr(
+        lm,
+        "enrich_board_with_alert_outcomes",
+        lambda rows, *, store, current_ts, adjudication_states=None, adjudication_scheduler=None: rows,
+    )
 
     monitor = lm.LiveMonitor(
         config_path=config_path,
