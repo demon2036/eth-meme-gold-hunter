@@ -22,6 +22,7 @@ FOLLOW_UP_REASON_KEYS = (
     "late_pre100_live_context_follow_up_reason",
     "snapshot_gold_follow_up_reason",
 )
+MOVER_SOURCE_TAG = "movers"
 
 NO_NARRATIVE_MARKERS = {
     "",
@@ -62,6 +63,21 @@ def _is_alert_eligible(row: dict[str, Any]) -> bool:
     return bool(row.get("report_eligible"))
 
 
+def _source_tags(row: dict[str, Any]) -> set[str]:
+    return {str(value or "").strip() for value in row.get("source_tags") or [] if str(value or "").strip()}
+
+
+def row_is_movers_hardpass_boundary(row: dict[str, Any]) -> bool:
+    gate_hits = set(_report_gate_hits(row))
+    if not (_is_alert_eligible(row) and bool(gate_hits.intersection(FORMAL_ALERT_ACTIONS))):
+        return False
+    if any(str(row.get(key) or "").strip() for key in FOLLOW_UP_REASON_KEYS):
+        return False
+    if not bool(gate_hits.intersection(DIRECT_QUANT_GATES)):
+        return False
+    return MOVER_SOURCE_TAG in _source_tags(row)
+
+
 def classify_narrative_candidate(row: dict[str, Any]) -> str:
     action = str(row.get("alert_action") or "").strip()
     gate_hits = set(_report_gate_hits(row))
@@ -69,7 +85,7 @@ def classify_narrative_candidate(row: dict[str, Any]) -> str:
     if formal:
         has_follow_up_reason = any(str(row.get(key) or "").strip() for key in FOLLOW_UP_REASON_KEYS)
         direct_quant = bool(gate_hits.intersection(DIRECT_QUANT_GATES))
-        if has_follow_up_reason or not direct_quant:
+        if has_follow_up_reason or not direct_quant or row_is_movers_hardpass_boundary(row):
             return BOUNDARY_FORMAL_CLASS
         return HARD_PASS_CLASS
     if _is_alert_eligible(row) and (action in WATCH_ACTIONS or bool(gate_hits.intersection(WATCH_ACTIONS))):

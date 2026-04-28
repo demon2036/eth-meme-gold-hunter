@@ -46,6 +46,24 @@ def test_classify_narrative_candidate_marks_strong_quant_formal_as_hard_pass() -
     assert classify_narrative_candidate(row) == HARD_PASS_CLASS
 
 
+def test_classify_narrative_candidate_downgrades_movers_backed_hard_pass_to_boundary_formal() -> None:
+    row = {
+        "token_address": "0xmoversboundary",
+        "report_eligible": True,
+        "alert_eligible": True,
+        "alert_action": "ENTER_100",
+        "report_gate_source": "dex_ignition_precision",
+        "report_gate_hits": ["dex_ignition_precision", "ENTER_100"],
+        "source_tags": ["board_rank", "ignition", "movers"],
+        "m5_change_pct": 180.0,
+        "m5_buys": 10,
+        "liquidity_usd": 20_000.0,
+        "market_cap_usd": 12_000.0,
+    }
+
+    assert classify_narrative_candidate(row) == BOUNDARY_FORMAL_CLASS
+
+
 def test_classify_narrative_candidate_marks_follow_up_formal_as_boundary_formal() -> None:
     row = {
         "token_address": "0xboundary",
@@ -209,6 +227,43 @@ def test_run_adjudication_vetoes_boundary_formal_when_fast_prefetch_finds_no_nar
     assert state.status == "done"
     assert state.decision == VETO_FORMAL_DECISION
     assert state.adjudicator_result == "fast_prefetch_veto"
+
+
+def test_enrich_board_routes_movers_hard_pass_formal_into_pending_narrative(tmp_path) -> None:
+    store = DexscreenStore(tmp_path / "dexscreen.db")
+    row = {
+        "token_address": "0xmoverspending",
+        "pair_address": "0xpair",
+        "pool_address": "0xpair",
+        "symbol": "MOVER",
+        "report_eligible": True,
+        "alert_eligible": True,
+        "alert_action": "ENTER_100",
+        "report_gate_source": "dex_ignition_precision",
+        "report_gate_hits": ["dex_ignition_precision", "ENTER_100"],
+        "source_tags": ["board_rank", "ignition", "movers"],
+        "latest_event_ts_ms": 123456,
+        "market_cap_usd": 42_000.0,
+        "liquidity_usd": 12_000.0,
+        "m5_change_pct": 140.0,
+        "m5_buys": 8,
+        "holder_count": 101,
+    }
+    scheduled: list[str] = []
+
+    enriched = enrich_board_with_alert_outcomes(
+        [row],
+        store=store,
+        current_ts=123457,
+        adjudication_states={},
+        adjudication_scheduler=lambda item: scheduled.append(str(item.get("token_address") or "")),
+    )
+
+    assert enriched[0]["candidate_class"] == BOUNDARY_FORMAL_CLASS
+    assert enriched[0]["decision_path"] == "quant_formal->pending_narrative"
+    assert enriched[0]["adjudicator_result"] == "pending"
+    assert enriched[0]["alert_eligible"] is False
+    assert scheduled == ["0xmoverspending"]
 
 
 def test_fast_prefetch_does_not_promote_launch_plumbing_only_near_miss() -> None:
