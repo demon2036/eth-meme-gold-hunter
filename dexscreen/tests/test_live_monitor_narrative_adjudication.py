@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dexscreen.live_monitor as lm
 from dexscreen.live_monitor import AdjudicationState, DEFAULT_CONFIG_PATH, LiveMonitor, enrich_board_with_alert_outcomes
 from dexscreen.store import DexscreenStore
 from dexscreen.live_monitor_narrative_adjudication import (
@@ -122,6 +123,81 @@ def test_monitor_enqueue_adjudication_tracks_queued_state() -> None:
     assert queued is True
     assert state.status == "queued"
     assert state.candidate_class == PROMOTABLE_NEAR_MISS_CLASS
+
+
+def test_run_adjudication_promotes_near_miss_when_fast_prefetch_returns_enter_small(monkeypatch) -> None:
+    monitor = _monitor()
+    row = {
+        "token_address": "0xpromotefast",
+        "symbol": "PFAST",
+        "report_eligible": True,
+        "alert_eligible": True,
+        "alert_action": "PRE_HOLDER_GOLD_WATCH",
+        "report_gate_source": "PRE_HOLDER_GOLD_WATCH",
+        "report_gate_hits": ["dex_ignition", "PRE_HOLDER_GOLD_WATCH"],
+        "source_tags": ["ignition"],
+        "latest_event_ts_ms": 123456,
+        "market_cap_usd": 42_000.0,
+        "liquidity_usd": 13_000.0,
+        "m5_change_pct": 170.0,
+        "m5_buys": 10,
+        "holder_count": 90,
+    }
+    with monitor.lock:
+        monitor._enqueue_adjudication_locked(row)
+
+    monkeypatch.setattr(lm, "build_report_summary", lambda _row: {"alert_time_utc": "2026-04-28T00:00:00+00:00"})
+    monkeypatch.setattr(lm, "prefetch_x_ca_evidence", lambda *_args, **_kwargs: {"status": "ok", "results": [{"id": 1}]})
+    monkeypatch.setattr(
+        lm,
+        "build_prefetch_fallback_report",
+        lambda *_args, **_kwargs: "ALERT: ENTER_SMALL | 情绪触发点 = AI meme driver | 传播路径 = KOL 精确 CA 传播 | 交易动作 = T0 小仓优先",
+    )
+
+    monitor._run_adjudication("0xpromotefast")
+
+    state = monitor.adjudication_states["0xpromotefast"]
+    assert state.status == "done"
+    assert state.decision == PROMOTE_TO_FORMAL_DECISION
+    assert state.adjudicator_result == "fast_prefetch_promote"
+
+
+def test_run_adjudication_vetoes_boundary_formal_when_fast_prefetch_finds_no_narrative(monkeypatch) -> None:
+    monitor = _monitor()
+    row = {
+        "token_address": "0xvetoedge",
+        "symbol": "VETO",
+        "report_eligible": True,
+        "alert_eligible": True,
+        "alert_action": "ENTER_100",
+        "report_gate_source": "ENTER_100",
+        "report_gate_hits": ["dex_rank_h1", "ENTER_100"],
+        "pre_holder_follow_up_reason": "pre_holder_follow_up_holder_confirmed_still_tradeable",
+        "source_tags": ["ignition"],
+        "latest_event_ts_ms": 123456,
+        "market_cap_usd": 47_000.0,
+        "liquidity_usd": 11_000.0,
+        "m5_change_pct": 88.0,
+        "m5_buys": 4,
+        "holder_count": 132,
+    }
+    with monitor.lock:
+        monitor._enqueue_adjudication_locked(row)
+
+    monkeypatch.setattr(lm, "build_report_summary", lambda _row: {"alert_time_utc": "2026-04-28T00:00:00+00:00"})
+    monkeypatch.setattr(lm, "prefetch_x_ca_evidence", lambda *_args, **_kwargs: {"status": "empty", "results": []})
+    monkeypatch.setattr(
+        lm,
+        "build_prefetch_fallback_report",
+        lambda *_args, **_kwargs: "ALERT: WATCH | 情绪触发点 = 未能在预取文本中抽出真实叙事 | 传播路径 = 无 精确 CA 传播 | 交易动作 = T0 不进场",
+    )
+
+    monitor._run_adjudication("0xvetoedge")
+
+    state = monitor.adjudication_states["0xvetoedge"]
+    assert state.status == "done"
+    assert state.decision == VETO_FORMAL_DECISION
+    assert state.adjudicator_result == "fast_prefetch_veto"
 
 
 def test_hard_pass_quant_formal_records_without_adjudication_state(tmp_path) -> None:

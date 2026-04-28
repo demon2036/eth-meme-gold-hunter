@@ -23,6 +23,17 @@ FOLLOW_UP_REASON_KEYS = (
     "snapshot_gold_follow_up_reason",
 )
 
+NO_NARRATIVE_MARKERS = {
+    "",
+    "未能在预取文本中抽出真实叙事",
+    "未找到真实叙事驱动",
+}
+NO_DISTRIBUTION_MARKERS = {
+    "",
+    "无",
+    "无 精确 CA 传播",
+}
+
 
 def _report_gate_hits(row: dict[str, Any]) -> list[str]:
     seen: list[str] = []
@@ -79,3 +90,82 @@ def timeout_decision_for_candidate_class(candidate_class: str) -> dict[str, str]
         "adjudicator_failure_reason": "",
         "decision_reason": "candidate_class_does_not_require_adjudication",
     }
+
+
+def _prefetch_has_results(x_ca_prefetch: dict[str, Any] | None) -> bool:
+    if not isinstance(x_ca_prefetch, dict):
+        return False
+    results = x_ca_prefetch.get("results")
+    return isinstance(results, list) and any(isinstance(item, dict) for item in results)
+
+
+def _has_narrative(parsed: dict[str, Any]) -> bool:
+    trigger = str(parsed.get("agent_narrative_trigger") or "").strip()
+    return trigger not in NO_NARRATIVE_MARKERS
+
+
+def _has_distribution(parsed: dict[str, Any], x_ca_prefetch: dict[str, Any] | None = None) -> bool:
+    path = str(parsed.get("agent_distribution_path") or "").strip()
+    if path not in NO_DISTRIBUTION_MARKERS and not path.startswith("无 "):
+        return True
+    return _prefetch_has_results(x_ca_prefetch)
+
+
+def fast_prefetch_decision_for_candidate_class(
+    candidate_class: str,
+    *,
+    parsed: dict[str, Any] | None,
+    x_ca_prefetch: dict[str, Any] | None = None,
+) -> dict[str, str] | None:
+    parsed = parsed if isinstance(parsed, dict) else {}
+    agent_decision = str(parsed.get("agent_decision") or "").strip().upper()
+    if not agent_decision:
+        return None
+    has_narrative = _has_narrative(parsed)
+    has_distribution = _has_distribution(parsed, x_ca_prefetch)
+    trade_action = str(parsed.get("agent_trade_action") or "").strip()
+
+    if str(candidate_class or "").strip() == PROMOTABLE_NEAR_MISS_CLASS:
+        if agent_decision == "ENTER_SMALL" and has_narrative and has_distribution:
+            return {
+                "decision": PROMOTE_TO_FORMAL_DECISION,
+                "adjudicator_result": "fast_prefetch_promote",
+                "adjudicator_failure_reason": "",
+                "decision_reason": trade_action or "fast_prefetch_enter_small_with_narrative_and_distribution",
+            }
+        return {
+            "decision": REJECT_DECISION,
+            "adjudicator_result": "fast_prefetch_no_promote",
+            "adjudicator_failure_reason": "",
+            "decision_reason": trade_action or "fast_prefetch_did_not_meet_promotion_threshold",
+        }
+
+    if str(candidate_class or "").strip() == BOUNDARY_FORMAL_CLASS:
+        if agent_decision == "AVOID":
+            return {
+                "decision": VETO_FORMAL_DECISION,
+                "adjudicator_result": "fast_prefetch_veto",
+                "adjudicator_failure_reason": "",
+                "decision_reason": trade_action or "fast_prefetch_avoid",
+            }
+        if agent_decision == "ENTER_SMALL":
+            return {
+                "decision": ALLOW_FORMAL_DECISION,
+                "adjudicator_result": "fast_prefetch_allow",
+                "adjudicator_failure_reason": "",
+                "decision_reason": trade_action or "fast_prefetch_enter_small",
+            }
+        if not has_narrative and not has_distribution:
+            return {
+                "decision": VETO_FORMAL_DECISION,
+                "adjudicator_result": "fast_prefetch_veto",
+                "adjudicator_failure_reason": "",
+                "decision_reason": trade_action or "fast_prefetch_missing_narrative_and_distribution",
+            }
+        return {
+            "decision": ALLOW_FORMAL_DECISION,
+            "adjudicator_result": "fast_prefetch_soft_allow",
+            "adjudicator_failure_reason": "",
+            "decision_reason": trade_action or "fast_prefetch_partial_evidence_kept_quant_formal",
+        }
+    return None

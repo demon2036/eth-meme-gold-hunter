@@ -45,6 +45,7 @@ from dexscreen.live_monitor_narrative_adjudication import (
     REJECT_DECISION,
     VETO_FORMAL_DECISION,
     classify_narrative_candidate,
+    fast_prefetch_decision_for_candidate_class,
     timeout_decision_for_candidate_class,
 )
 from dexscreen.live_monitor_promotions import (
@@ -957,7 +958,38 @@ class LiveMonitor:
             state.updated_at = state.started_at
             row = dict(state.trigger_snapshot)
             candidate_class = str(state.candidate_class or classify_narrative_candidate(row))
-        decision = timeout_decision_for_candidate_class(candidate_class)
+        fallback_reason = ""
+        try:
+            summary = build_report_summary(row)
+            x_ca_prefetch = prefetch_x_ca_evidence(row, summary)
+            fast_report = build_prefetch_fallback_report(
+                row,
+                summary,
+                _pair_payload_from_row(row),
+                x_ca_prefetch,
+                reason="adjudication_fast_prefetch",
+            )
+            parsed = parse_agent_alert_decision(fast_report)
+            decision = fast_prefetch_decision_for_candidate_class(
+                candidate_class,
+                parsed=parsed,
+                x_ca_prefetch=x_ca_prefetch,
+            )
+            if decision is None:
+                fallback_reason = "inconclusive"
+                decision = timeout_decision_for_candidate_class(candidate_class)
+        except Exception:
+            fallback_reason = "source_fetch_error"
+            decision = timeout_decision_for_candidate_class(candidate_class)
+        if fallback_reason:
+            decision = dict(decision)
+            decision["adjudicator_failure_reason"] = fallback_reason
+            if decision.get("adjudicator_result") == "timeout_allow":
+                decision["adjudicator_result"] = "fast_prefetch_fallback_allow"
+            elif decision.get("adjudicator_result") == "timeout_no_promote":
+                decision["adjudicator_result"] = "fast_prefetch_fallback_no_promote"
+            if not str(decision.get("decision_reason") or "").strip():
+                decision["decision_reason"] = f"fast_prefetch_{fallback_reason}"
         with self.lock:
             state = self.adjudication_states.get(token)
             if state is None:
