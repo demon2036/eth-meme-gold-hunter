@@ -1,0 +1,104 @@
+import importlib.util
+import signal
+import subprocess
+from pathlib import Path
+
+
+def load_manager_module():
+    path = Path("dexscreen/output/manage_live_monitor_12h.py")
+    spec = importlib.util.spec_from_file_location("manage_live_monitor_12h", path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_start_monitor_launches_detached_process_with_project_pythonpath(tmp_path, monkeypatch) -> None:
+    manager = load_manager_module()
+    config_path = tmp_path / "live_monitor_forward_config.json"
+    config_path.write_text("{}", encoding="utf-8")
+    pid_path = tmp_path / "live_monitor_12h.pid"
+    pid_tmp_path = tmp_path / "live_monitor_12h.pid.tmp"
+    log_path = tmp_path / "live_monitor_12h.log"
+    monkeypatch.setattr(manager, "CONFIG_PATH", config_path, raising=False)
+    monkeypatch.setattr(manager, "PID_PATH", pid_path, raising=False)
+    monkeypatch.setattr(manager, "PID_TMP_PATH", pid_tmp_path, raising=False)
+    monkeypatch.setattr(manager, "LOG_PATH", log_path, raising=False)
+    monkeypatch.setattr(manager, "pid_alive", lambda _pid: False)
+    checks = iter([False, True])
+    monkeypatch.setattr(manager, "port_responding", lambda _host, _port, _timeout=0.5: next(checks))
+    monkeypatch.setattr(manager.time, "sleep", lambda _seconds: None)
+
+    captured: dict[str, object] = {}
+
+    class FakePopen:
+        def __init__(self, args, **kwargs) -> None:
+            captured["args"] = args
+            captured["kwargs"] = kwargs
+            self.pid = 4321
+
+        def poll(self):
+            return None
+
+    monkeypatch.setattr(manager.subprocess, "Popen", FakePopen)
+
+    pid = manager.start_monitor(
+        host="127.0.0.1",
+        port=18089,
+        scan_interval_sec=40,
+        report_concurrency=2,
+        auto_enqueue_limit=12,
+        board_fast_refresh_interval_sec=10,
+        wait_timeout_sec=1.0,
+    )
+
+    assert pid == 4321
+    assert captured["args"] == [
+        manager.sys.executable,
+        "-m",
+        "dexscreen.live_monitor",
+        "--config",
+        str(config_path),
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "18089",
+        "--scan-interval-sec",
+        "40",
+        "--report-concurrency",
+        "2",
+        "--auto-enqueue-limit",
+        "12",
+    ]
+    kwargs = captured["kwargs"]
+    assert kwargs["start_new_session"] is True
+    assert kwargs["stdin"] is subprocess.DEVNULL
+    assert kwargs["stderr"] is subprocess.STDOUT
+    assert Path(kwargs["cwd"]) == manager.PROJECT_ROOT
+    env = kwargs["env"]
+    assert env["DEXSCREEN_BOARD_FAST_REFRESH_INTERVAL_SEC"] == "10"
+    assert str(manager.PROJECT_ROOT) in env["PYTHONPATH"]
+    assert pid_path.read_text().strip() == "4321"
+    assert "4321" in pid_tmp_path.read_text()
+
+
+def test_stop_monitor_terminates_running_pid_and_clears_pid_files(tmp_path, monkeypatch) -> None:
+    manager = load_manager_module()
+    pid_path = tmp_path / "live_monitor_12h.pid"
+    pid_tmp_path = tmp_path / "live_monitor_12h.pid.tmp"
+    pid_path.write_text("4321\n", encoding="utf-8")
+    pid_tmp_path.write_text("4321 python -m dexscreen.live_monitor\n", encoding="utf-8")
+    monkeypatch.setattr(manager, "PID_PATH", pid_path, raising=False)
+    monkeypatch.setattr(manager, "PID_TMP_PATH", pid_tmp_path, raising=False)
+    alive = iter([True, False])
+    monkeypatch.setattr(manager, "pid_alive", lambda _pid: next(alive))
+    monkeypatch.setattr(manager.time, "sleep", lambda _seconds: None)
+    calls: list[tuple[int, int]] = []
+    monkeypatch.setattr(manager.os, "kill", lambda pid, sig: calls.append((pid, sig)))
+
+    stopped = manager.stop_monitor(wait_timeout_sec=1.0)
+
+    assert stopped is True
+    assert calls == [(4321, signal.SIGTERM)]
+    assert not pid_path.exists()
+    assert not pid_tmp_path.exists()

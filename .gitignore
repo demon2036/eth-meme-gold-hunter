@@ -1,0 +1,42 @@
+# Runtime / dependency noise
+node_modules/
+.idea/
+.pytest_cache/
+**/.pytest_cache/
+**/__pycache__/
+
+# Experiment repository workspace
+data/
+.worktrees/
+
+# Nested / unrelated work areas
+debot-ai-report-ui/
+test_prompt/
+test4/
+conda-base-explicit-backup-20260322.txt
+
+# Local env / secrets
+.env
+.venv/
+
+# Dexscreen runtime outputs (keep scripts, ignore generated artifacts)
+dexscreen/output/*.json
+dexscreen/output/*.jsonl
+dexscreen/output/*.db
+dexscreen/output/*.csv
+dexscreen/output/*.html
+dexscreen/output/*.log
+dexscreen/output/*.pid
+dexscreen/output/*.pid.tmp
+dexscreen/output/*.err
+dexscreen/output/*.out
+dexscreen/output/*.bak-*
+dexscreen/output/reports/
+dexscreen/output/gold_hunter/
+
+# Test/output scratch
+test_prompt/output/
+
+# Backup / nested generated artifacts
+*.bak-*
+dexscreen/dexscreen/output/
