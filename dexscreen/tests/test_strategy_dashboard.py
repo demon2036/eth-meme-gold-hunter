@@ -194,6 +194,7 @@ def test_load_strategy_detail_filters_branch_rows_and_computes_acc(tmp_path: Pat
             "last_refresh_at": 1_700_001_000,
             "scan_interval_sec": 40,
             "queue": {"depth": 4, "queued": 2, "running": 1, "done": 10, "failed": 0, "known": 12},
+            "board": [{"symbol": "ALPHA"}, {"symbol": "BETA"}, {"symbol": "GAMMA"}],
         },
         limit=20,
     )
@@ -210,6 +211,7 @@ def test_load_strategy_detail_filters_branch_rows_and_computes_acc(tmp_path: Pat
     assert all(row["strategy_branch"] == "exp/demo" for row in detail["alerts"])
     assert detail["alerts"][1]["debot_url"] == "https://app.debot.ai/token/eth/0xtoken-beta"
     assert detail["runtime"]["queue"]["depth"] == 4
+    assert detail["runtime"]["live_board_count"] == 3
 
 
 def test_load_strategy_detail_handles_unbootstrapped_db_gracefully(tmp_path: Path) -> None:
@@ -272,6 +274,7 @@ def test_strategy_dashboard_frontend_contains_matrix_and_detail_surface() -> Non
     assert "真 ACC" in html
     assert "总金狗" in html
     assert "已报警" in html
+    assert "实时监控币数" in html
     assert "报警时间" in html
     assert "证据 / 走势" in html
     assert "function renderStrategyGrid(strategies)" in html

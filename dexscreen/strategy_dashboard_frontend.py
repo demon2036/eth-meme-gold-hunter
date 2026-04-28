@@ -426,7 +426,7 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
             <div class="mini"><small>1h 完结</small><strong>${{fmtNumber(strategy.completed_alerts)}}</strong><span>待 1h ${{fmtNumber(strategy.pending_alerts)}}</span></div>
             <div class="mini"><small>运行时长</small><strong>${{fmtDuration(strategy.runtime?.uptime_sec)}}</strong><span>队列 ${{fmtNumber(strategy.runtime?.queue?.depth)}}</span></div>
             <div class="mini"><small>端口</small><strong>${{strategy.port || '--'}}</strong><span>模式 ${{strategy.adjudicator_mode || '默认'}}</span></div>
-            <div class="mini"><small>近期代币</small><strong>${{(strategy.recent_symbols || []).slice(0, 2).join(' / ') || '--'}}</strong><span>${{(strategy.recent_symbols || []).length}} 条最近样本</span></div>
+            <div class="mini"><small>实时监控币数</small><strong>${{fmtNumber(strategy.live_board_count)}}</strong><span>当前 live board 样本</span></div>
           </div>
         `;
         tile.addEventListener('click', () => selectStrategy(strategy.id));
@@ -526,6 +526,7 @@ def render_strategy_dashboard_index(*, api_port: int = 39083) -> str:
             <span class="chip"><strong>${{fmtDuration(runtime.uptime_sec)}}</strong> 运行时长</span>
             <span class="chip"><strong>${{fmtDate(runtime.last_refresh_at)}}</strong> 最近刷新</span>
             <span class="chip"><strong>${{strategy.adjudicator_mode || '默认'}}</strong> 判定模式</span>
+            <span class="chip"><strong>${{fmtNumber(runtime.live_board_count)}}</strong> 实时监控币数</span>
             <span class="chip"><strong>${{fmtNumber(summary.distinct_tokens)}}</strong> 覆盖币数</span>
           </div>
         </section>

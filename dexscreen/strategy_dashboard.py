@@ -345,6 +345,7 @@ def load_strategy_detail(
     audit_process = load_process_snapshot("audit", spec.output_root / "live_goal_audit_refresher_12h.pid")
 
     runtime = live_snapshot if isinstance(live_snapshot, dict) else {}
+    board_rows = runtime.get("board") if isinstance(runtime.get("board"), list) else []
     now_ts = int(datetime.now(UTC).timestamp())
     scan_started_at = safe_int(runtime.get("scan_started_at"))
     uptime_sec = monitor_process.get("uptime_sec")
@@ -378,6 +379,7 @@ def load_strategy_detail(
             "scan_interval_sec": safe_int(runtime.get("scan_interval_sec")),
             "last_scan_duration_sec": safe_float(runtime.get("last_scan_duration_sec")),
             "queue": runtime.get("queue") if isinstance(runtime.get("queue"), dict) else {},
+            "live_board_count": len(board_rows),
             "started_at": runtime_started_at,
             "uptime_sec": runtime_uptime_sec,
             "processes": [monitor_process, observer_process, audit_process],
@@ -402,6 +404,7 @@ def load_dashboard_snapshot(specs: list[StrategySpec] | tuple[StrategySpec, ...]
             **detail["strategy"],
             **detail["summary"],
             "runtime": detail["runtime"],
+            "live_board_count": safe_int(detail["runtime"].get("live_board_count")),
             "recent_symbols": [row.get("symbol") for row in detail["alerts"][:3] if row.get("symbol")],
         }
         strategies.append(summary)
